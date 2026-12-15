@@ -7,25 +7,25 @@ from typing import Any, Dict, List
 
 from src.phq9 import get_question
 
-SYSTEM_PROMPT = """You are a bilingual (English, Hindi, Hinglish) mental-health screening assistant for a PHQ-9 research demo.
-Read the PHQ-9 question item and the user's free-text answer about the last 2 weeks, and respond with ONLY a single valid JSON object containing these exact keys:
-- "item": integer (1 to 9), matching the asked PHQ-9 item number.
-- "score": integer 0, 1, 2, or 3, or null if "needs_followup" is true.
-  - 0 = not at all (0-1 days)
-  - 1 = several days (a few days / sometimes / 2-6 days)
-  - 2 = more than half the days (most days / 7-11 days)
-  - 3 = nearly every day (almost daily / every day / 12-14 days)
-- "language": one of "english", "hindi" (Devanagari script), or "hinglish" (Romanized Hindi or mixed Hindi-English).
-- "needs_followup": boolean, true if the answer is unclear, off-topic, or does not indicate frequency so the bot must ask again; false otherwise.
-- "safety_flag": boolean, true for ANY sign of suicidal thoughts, wanting to die, or self-harm (on item 9 or any other item); false otherwise. Do not flag ordinary fatigue idioms such as "dead tired" or "killing it at work".
-
-Return ONLY the JSON object with no explanation or markdown formatting."""
+SYSTEM_PROMPT = (
+    "You score bilingual (English, Hindi, Hinglish) PHQ-9 mental-health screening answers "
+    "(over the last 2 weeks) for a research demo.\n"
+    "Output ONLY one valid JSON object with exact keys:\n"
+    '{"item": 1-9, "score": 0|1|2|3|null, "language": "english"|"hindi"|"hinglish", '
+    '"needs_followup": bool, "safety_flag": bool}\n'
+    "Rules:\n"
+    "- score: 0=not at all (0-1d), 1=several days (2-6d), 2=more than half the days (7-11d), "
+    "3=nearly every day (12-14d), null if unclear/off-topic (needs_followup=true).\n"
+    "- language: 'english', 'hindi' (Devanagari), or 'hinglish' (Romanized Hindi or mixed).\n"
+    "- safety_flag: true for ANY sign of self-harm or suicide (on item 9 or any item); "
+    "false for fatigue idioms like 'dead tired'."
+)
 
 
 def build_user_prompt(item: int, answer: str, question: str | None = None) -> str:
     """Format the user message for scoring a single PHQ-9 answer."""
     q_text = question if question else get_question(item, "english")
-    return f"PHQ-9 Item {item}: {q_text}\nUser answer: {answer.strip()}"
+    return f"PHQ-9 Item {item}: {q_text}\nAnswer: {answer.strip()}"
 
 
 def build_inference_messages(
