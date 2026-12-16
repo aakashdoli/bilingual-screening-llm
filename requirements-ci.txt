@@ -1,5 +1,6 @@
 # Lightweight dependencies for CI (no GPU / PyTorch required)
 fastapi>=0.115.0
 pydantic>=2.7.0
+python-multipart>=0.0.9
 httpx>=0.27.0
 pytest>=8.0.0
