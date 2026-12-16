@@ -2,7 +2,7 @@
 
 - **Problem:** Score free-text PHQ-9 screening answers written in English, Hindi (Devanagari), or Hinglish (Romanized/code-switched Hindi) into structured JSON (`item`, `score`, `language`, `needs_followup`, `safety_flag`).
 - **Base model:** `Qwen/Qwen2.5-1.5B-Instruct`
-- **Method:** 4-bit QLoRA (`r=16`, `alpha=32`, `lr=2e-4`, completion-only loss, `4.80 MB` PEFT adapter) trained on 1,350 synthetic examples (+ 150 validation split), with a hybrid model + multilingual keyword crisis safety layer (`Tele-MANAS 14416`).
+- **Method:** 4-bit QLoRA (`r=16`, `alpha=32`, `lr=2e-4`, completion-only loss, `4.80 MB` PEFT adapter: [`aakashbobby/qwen2.5-1.5b-phq9-lora`](https://huggingface.co/aakashbobby/qwen2.5-1.5b-phq9-lora)) trained on 1,350 synthetic examples (+ 150 validation split), with a hybrid model + multilingual keyword crisis safety layer (`Tele-MANAS 14416`).
 - **Main result (150-example held-out test set):** Strict raw JSON rose **0.0% → 100.0%** (valid JSON **86.7% → 100.0%**), score accuracy rose **43.3% → 79.8%** (`MAE 0.725 → 0.278`), Hinglish language accuracy rose **0.0% → 100.0%**, safety false alarms dropped **34.8% → 1.5%**, and hybrid safety recall reached **100.0% (18/18)**.
 - **Disclaimer:** **Research demo only — NOT a clinical diagnosis tool.** Not clinically validated; never use for medical diagnosis or autonomous crisis care.
 
@@ -88,10 +88,9 @@ Because an LLM alone must never be trusted as the sole crisis gate—and fine-tu
 - **Hardware & runtime:** Apple M3 (`16 GB` unified memory, MLX Metal 4-bit QLoRA → PEFT export), `1,921s` (`32.0 min`) to the evaluated Epoch 1 checkpoint (validation loss converged from `0.1734` → `0.0098`).
 - **Adapter size:** `4.80 MB` (`adapter_model.safetensors`, PEFT bfloat16)
 - **Colab T4 / Kaggle GPU:** Ready-to-run 4-bit NF4 `bitsandbytes` + `trl` `SFTTrainer` notebook in [`train/finetune.ipynb`](train/finetune.ipynb).
-- **Hugging Face Adapter:** Saved locally in [`adapters/qwen2.5-1.5b-phq9-lora/`](adapters/qwen2.5-1.5b-phq9-lora/) with a complete model card (`README.md`). Publish publicly in one command after logging in:
+- **Hugging Face Adapter:** Published publicly at **[https://huggingface.co/aakashbobby/qwen2.5-1.5b-phq9-lora](https://huggingface.co/aakashbobby/qwen2.5-1.5b-phq9-lora)** (also saved locally in [`adapters/qwen2.5-1.5b-phq9-lora/`](adapters/qwen2.5-1.5b-phq9-lora/)). To re-upload after retraining:
   ```bash
-  .venv/bin/python -c "from huggingface_hub import login; login()"
-  .venv/bin/python train/push_adapter.py --repo-id aakashdoli/qwen2.5-1.5b-phq9-lora
+  HF_TOKEN="<your_write_token>" .venv/bin/python train/push_adapter.py --repo-id aakashbobby/qwen2.5-1.5b-phq9-lora
   ```
 
 ---
