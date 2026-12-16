@@ -137,3 +137,13 @@ export function deleteSession(sessionId: string): Promise<{ deleted: boolean; se
     { method: "DELETE" }
   );
 }
+
+export function deleteSessionAnswers(
+  sessionId: string
+): Promise<{ answers_deleted: boolean; reviewer_alert_preserved: boolean; session_id: string }> {
+  return requestJson<{
+    answers_deleted: boolean;
+    reviewer_alert_preserved: boolean;
+    session_id: string;
+  }>(`/sessions/${encodeURIComponent(sessionId)}/answers`, { method: "DELETE" });
+}

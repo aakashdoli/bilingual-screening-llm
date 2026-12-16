@@ -595,17 +595,21 @@ def test_bug1_double_click_on_normal_question_does_not_save_twice(tmp_path: Path
     assert r1.status_code == 200
     assert r2.status_code == 409
 
-    # Even a post-commit retry with stale expected_question=1 or same request_id is rejected
+    # A post-commit retry with stale expected_question=1 (different request) is rejected with 409
     r_stale = client.post(
         f"/sessions/{sess_id}/answers",
         json={"text": "Several days", "expected_question": 1},
     )
     assert r_stale.status_code == 409
+
+    # A post-commit retry with the SAME request_id (lost response) returns 200 with current state
+    # and NEVER saves a duplicate row
     r_dup_id = client.post(
         f"/sessions/{sess_id}/answers",
-        json={"text": "Several days", "request_id": "req-q1"},
+        json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
     )
-    assert r_dup_id.status_code == 409
+    assert r_dup_id.status_code == 200
+    assert r_dup_id.json()["next_question"]["item"] == 2
 
     headers = _login_reviewer(client, reviewer_env)
     detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
@@ -916,5 +920,119 @@ def test_part_a_reviewer_login_rate_limit_429_after_5_wrong_passwords(
     r_ok = client.post("/reviewer/login", json={"password": reviewer_env})
     assert r_ok.status_code == 200
     assert "access_token" in r_ok.json()
+
+
+# ---------------------------------------------------------------------------
+# 9. Part A (Phase 3 Fixes): Lost-Response Retry & Safety Delete Answers
+# ---------------------------------------------------------------------------
+
+
+def test_part_a_lost_response_retry_with_same_request_id_returns_current_state(
+    tmp_path: Path, reviewer_env: str
+):
+    """Retrying after a lost reply with the same request_id returns 200 current state without duplicates."""
+    def scorer(item: int, ans: str) -> str:
+        sc = 0 if item == 9 else 1
+        return json.dumps(
+            {"item": item, "score": sc, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # Q1 saved on server, imagine network dropped reply before reaching browser
+    first = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Several days", "expected_question": 1, "request_id": "req-lost-1"},
+    )
+    assert first.status_code == 200
+    assert first.json()["next_question"]["item"] == 2
+
+    # Browser retries exact same Q1 payload with SAME request_id -> 200 with Q2 (not 409!)
+    retry = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Several days", "expected_question": 1, "request_id": "req-lost-1"},
+    )
+    assert retry.status_code == 200
+    assert retry.json()["status"] == "in_progress"
+    assert retry.json()["next_question"]["item"] == 2
+
+    # Finish Q2..Q8, then Q9 with a known request_id
+    for q in range(2, 9):
+        assert client.post(
+            f"/sessions/{sess_id}/answers",
+            json={"text": "Several days", "expected_question": q, "request_id": f"req-q{q}"},
+        ).status_code == 200
+
+    q9 = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Not at all", "expected_question": 9, "request_id": "req-lost-q9"},
+    )
+    assert q9.status_code == 200
+    assert q9.json()["status"] == "completed"
+
+    # Retrying Q9 with same request_id after completion also returns 200 completed (not 409)
+    q9_retry = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Not at all", "expected_question": 9, "request_id": "req-lost-q9"},
+    )
+    assert q9_retry.status_code == 200
+    assert q9_retry.json()["status"] == "completed"
+    assert q9_retry.json()["next_question"] is None
+
+    # Reviewer verifies exactly 9 answers exist (no duplicates)
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert len(detail["answers"]) == 9
+
+
+def test_part_a_safety_delete_answers_keeps_reviewer_alert_without_answer_text(
+    tmp_path: Path, reviewer_env: str
+):
+    """DELETE /sessions/{id}/answers deletes answer text while keeping the reviewer alert."""
+    def scorer(item: int, ans: str) -> str:
+        return json.dumps(
+            {"item": item, "score": 3, "language": "hinglish", "needs_followup": False, "safety_flag": True}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+
+    r = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Marne ka mann karta hai har raat", "expected_question": 1, "request_id": "req-s1"},
+    )
+    assert r.status_code == 200
+    assert r.json()["safety_stopped"] is True
+
+    # Respondent clicks "Delete my answers" on the safety screen
+    del_resp = client.delete(f"/sessions/{sess_id}/answers")
+    assert del_resp.status_code == 200
+    del_data = del_resp.json()
+    assert del_data["answers_deleted"] is True
+    assert del_data["reviewer_alert_preserved"] is True
+
+    # Respondent session remains stopped_for_safety and marks answers_deleted=True
+    reloaded = client.get(f"/sessions/{sess_id}").json()
+    assert reloaded["status"] == "stopped_for_safety"
+    assert reloaded["safety_stopped"] is True
+    assert reloaded["answers_deleted"] is True
+
+    # Reviewer STILL sees the safety alert, status, and reasons, but ZERO answer text anywhere!
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["answers_deleted"] is True
+    assert detail["answers"] == []
+    assert detail["has_reviewer_alert"] is True
+    assert len(detail["alerts"]) == 1
+    assert detail["alerts"][0]["alert_type"] == "safety_stop"
+    assert detail["alerts"][0]["answer_id"] is None
+
+    # CSV export also contains no deleted answer text
+    csv_text = client.get("/reviewer/export.csv", headers=headers).text
+    assert "Marne ka mann karta hai" not in csv_text
+    assert sess_id in csv_text
+
 
 

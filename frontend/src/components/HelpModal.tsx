@@ -1,12 +1,17 @@
 import { useEffect } from "react";
+import { TRANSLATIONS } from "../i18n";
+import type { ScreeningLanguage } from "../types";
 import { HelplineList } from "./HelplineList";
 
 interface HelpModalProps {
   open: boolean;
   onClose: () => void;
+  language: ScreeningLanguage;
 }
 
-export function HelpModal({ open, onClose }: HelpModalProps) {
+export function HelpModal({ open, onClose, language }: HelpModalProps) {
+  const t = TRANSLATIONS[language];
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -30,25 +35,19 @@ export function HelpModal({ open, onClose }: HelpModalProps) {
     >
       <div className="modal-card">
         <div className="modal-header">
-          <h2 id="help-modal-title">Free, Confidential Support in India</h2>
+          <h2 id="help-modal-title">{t.helpModalTitle}</h2>
           <button
             type="button"
             className="btn-ghost"
             onClick={onClose}
-            aria-label="Close helpline information"
+            aria-label={t.helpModalCloseAria}
           >
-            Close
+            {t.helpModalClose}
           </button>
         </div>
-        <p className="modal-intro">
-          If you are feeling overwhelmed, unsafe, or having thoughts of self-harm, please speak with
-          a trusted person, a qualified professional, or call one of these verified helplines:
-        </p>
-        <HelplineList />
-        <p className="modal-hindi">
-          हिंदी सहायता: यदि आप कठिन समय से गुज़र रहे हैं, तो कृपया निःशुल्क और गोपनीय सहायता के लिए{" "}
-          <strong>Tele-MANAS (14416 / 1800-891-4416)</strong> पर कॉल करें।
-        </p>
+        <p className="modal-intro">{t.helpModalIntro}</p>
+        <HelplineList language={language} />
+        <p className="modal-hindi">{t.helpModalBackupNote}</p>
       </div>
     </div>
   );

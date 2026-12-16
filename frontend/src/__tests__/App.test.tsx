@@ -11,7 +11,7 @@ function mockJsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-describe("Bilingual Screening Frontend (Phase 3)", () => {
+describe("Bilingual Screening Frontend (Phase 3 + Part A Fixes)", () => {
   beforeEach(() => {
     sessionStorage.clear();
     vi.restoreAllMocks();
@@ -21,7 +21,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders consent screen with notice, Need help now? modal, and requires consent to start", async () => {
+  it("puts language selector FIRST on consent screen, opens Need help now? modal, and requires consent to start", async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn().mockResolvedValueOnce(
       mockJsonResponse(
@@ -50,6 +50,15 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     render(<App />);
+
+    // Language selector MUST appear before the main start title
+    const langGroup = screen.getByRole("radiogroup", { name: /Choose your language/i });
+    const startTitle = screen.getByRole("heading", {
+      name: /Bilingual PHQ-9 Mental-Health Screening Demo/i,
+    });
+    expect(
+      langGroup.compareDocumentPosition(startTitle) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
 
     // Notice and Need help now? link are visible on start screen
     expect(
@@ -95,7 +104,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
         mockJsonResponse(
           {
             session_id: "sess-q-flow",
-            language: "hinglish",
+            language: "english",
             status: "in_progress",
             current_question: 1,
             total_questions: 9,
@@ -103,9 +112,9 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
             question: {
               item: 1,
               total_questions: 9,
-              text: "Pichle 2 hafton mein, aapko cheezein karne mein kam interest kitni baar laga hai?",
-              speak_text: "पिछले 2 हफ्तों में...",
-              speak_lang: "hi-IN",
+              text: "Over the last 2 weeks, how often have you had little interest?",
+              speak_text: "Over the last 2 weeks...",
+              speak_lang: "en-IN",
             },
             safety_stopped: false,
             safe_message: null,
@@ -149,7 +158,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     expect(micBtn).toBeDisabled();
 
     const textarea = screen.getByLabelText(/Type your answer/i);
-    await user.type(textarea, "Kuch din mann nahi laga");
+    await user.type(textarea, "Several days");
 
     const sendBtn = screen.getByRole("button", { name: /Send Answer/i });
     await user.click(sendBtn);
@@ -182,9 +191,9 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
         next_question: {
           item: 2,
           total_questions: 9,
-          text: "Pichle 2 hafton mein, aapko kitni baar udaas feel hua hai?",
-          speak_text: "पिछले 2 हफ्तों में...",
-          speak_lang: "hi-IN",
+          text: "Over the last 2 weeks, how often have you felt down?",
+          speak_text: "Over the last 2 weeks...",
+          speak_lang: "en-IN",
         },
         disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
       })
@@ -193,7 +202,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     await waitFor(() => expect(screen.getByText("2 of 9")).toBeInTheDocument());
 
     // Submit Q2 -> verify fresh request_id and expected_question=2 -> ends cleanly
-    await user.type(screen.getByLabelText(/Type your answer/i), "Bilkul nahi");
+    await user.type(screen.getByLabelText(/Type your answer/i), "Not at all");
     await user.click(screen.getByRole("button", { name: /Send Answer/i }));
 
     await waitFor(() =>
@@ -203,6 +212,272 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     const secondPayload = JSON.parse(secondAnsInit.body);
     expect(secondPayload.expected_question).toBe(2);
     expect(secondPayload.request_id).not.toBe(firstPayload.request_id);
+  });
+
+  it("drops the first reply, retries with the SAME request_id, and recovers cleanly without technical errors", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      // Create session
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            session_id: "sess-lost-reply",
+            language: "english",
+            status: "in_progress",
+            current_question: 1,
+            total_questions: 9,
+            current_attempts: 0,
+            question: {
+              item: 1,
+              total_questions: 9,
+              text: "Question 1 text",
+              speak_text: "Question 1 text",
+              speak_lang: "en-IN",
+            },
+            safety_stopped: false,
+            safe_message: null,
+            helplines: null,
+            disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
+          },
+          201
+        )
+      )
+      // First POST /answers: network drops reply AFTER server saved it
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      // Retry POST /answers: server recognizes repeated request_id and returns current state (Q2)
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          session_id: "sess-lost-reply",
+          question_number: 1,
+          attempt_number: 1,
+          status: "in_progress",
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+          needs_followup: false,
+          marked_unanswered: false,
+          retry_due_to_model_error: false,
+          error: null,
+          next_question: {
+            item: 2,
+            total_questions: 9,
+            text: "Question 2 text",
+            speak_text: "Question 2 text",
+            speak_lang: "en-IN",
+          },
+          disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
+        })
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Start Screening/i }));
+    await waitFor(() => expect(screen.getByText("1 of 9")).toBeInTheDocument());
+
+    await user.type(screen.getByLabelText(/Type your answer/i), "Several days");
+    await user.click(screen.getByRole("button", { name: /Send Answer/i }));
+
+    // Friendly error shown, answer still in box, NO technical error text
+    await waitFor(() =>
+      expect(screen.getByText(/Your answer is still in the box/i)).toBeInTheDocument()
+    );
+    expect(screen.queryByText(/Failed to fetch|Stale submission|409/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Type your answer/i)).toHaveValue("Several days");
+
+    // Click Send Answer again with same text -> MUST send the exact same request_id!
+    await user.click(screen.getByRole("button", { name: /Send Answer/i }));
+
+    await waitFor(() => expect(screen.getByText("2 of 9")).toBeInTheDocument());
+
+    const firstBody = JSON.parse(fetchMock.mock.calls[1][1].body);
+    const retryBody = JSON.parse(fetchMock.mock.calls[2][1].body);
+    expect(retryBody.request_id).toBe(firstBody.request_id);
+    expect(retryBody.text).toBe("Several days");
+  });
+
+  it("reloads the session on any non-safety 409 and never shows technical messages", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      // Create session
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            session_id: "sess-409-sync",
+            language: "english",
+            status: "in_progress",
+            current_question: 1,
+            total_questions: 9,
+            current_attempts: 0,
+            question: {
+              item: 1,
+              total_questions: 9,
+              text: "Question 1 text",
+              speak_text: "Question 1 text",
+              speak_lang: "en-IN",
+            },
+            safety_stopped: false,
+            safe_message: null,
+            helplines: null,
+            disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
+          },
+          201
+        )
+      )
+      // Server returns a non-safety 409 conflict
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          { detail: "Stale submission: expected question 1, but session is currently on question 2." },
+          409
+        )
+      )
+      // Frontend automatically reloads GET /sessions/sess-409-sync
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          session_id: "sess-409-sync",
+          language: "english",
+          status: "in_progress",
+          current_question: 2,
+          total_questions: 9,
+          current_attempts: 0,
+          question: {
+            item: 2,
+            total_questions: 9,
+            text: "Question 2 text",
+            speak_text: "Question 2 text",
+            speak_lang: "en-IN",
+          },
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+          disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
+        })
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Start Screening/i }));
+    await waitFor(() => expect(screen.getByText("1 of 9")).toBeInTheDocument());
+
+    await user.type(screen.getByLabelText(/Type your answer/i), "Some answer");
+    await user.click(screen.getByRole("button", { name: /Send Answer/i }));
+
+    await waitFor(() => expect(screen.getByText("2 of 9")).toBeInTheDocument());
+    expect(screen.getByText(/We refreshed your progress/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Stale submission|409/i)).not.toBeInTheDocument();
+  });
+
+  it("translates all screens into Hindi, shows Hindi FIRST on safety screen, and supports deleting safety answers while preserving alert", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      // POST /sessions (hindi)
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            session_id: "sess-hi-1",
+            language: "hindi",
+            status: "in_progress",
+            current_question: 1,
+            total_questions: 9,
+            current_attempts: 0,
+            question: {
+              item: 1,
+              total_questions: 9,
+              text: "पिछले 2 हफ्तों में, आपको कामों में कम रुचि या आनंद कितनी बार महसूस हुआ है?",
+              speak_text: "पिछले 2 हफ्तों में...",
+              speak_lang: "hi-IN",
+            },
+            safety_stopped: false,
+            safe_message: null,
+            helplines: null,
+            disclaimer: "Research demo only",
+          },
+          201
+        )
+      )
+      // POST /answers -> safety stop
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          session_id: "sess-hi-1",
+          question_number: 1,
+          attempt_number: 1,
+          status: "stopped_for_safety",
+          safety_stopped: true,
+          safe_message: "English default message",
+          helplines: DEFAULT_HELPLINES,
+          needs_followup: false,
+          marked_unanswered: false,
+          retry_due_to_model_error: false,
+          error: null,
+          next_question: null,
+          disclaimer: "Research demo only",
+        })
+      )
+      // DELETE /sessions/sess-hi-1/answers
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          answers_deleted: true,
+          reviewer_alert_preserved: true,
+          session_id: "sess-hi-1",
+        })
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    // Select Hindi on start screen -> entire UI translates to Hindi
+    await user.click(screen.getByLabelText(/हिंदी \(Hindi\)/i));
+    expect(screen.getByText(/द्विभाषी PHQ-9 मानसिक स्वास्थ्य स्क्रीनिंग डेमो/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /क्या अभी मदद चाहिए\?/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /स्क्रीनिंग शुरू करें/ }));
+
+    await waitFor(() => expect(screen.getByText("9 में से 1")).toBeInTheDocument());
+
+    await user.type(screen.getByLabelText(/अपना जवाब लिखें/), "मैं जीना नहीं चाहता");
+    await user.click(screen.getByRole("button", { name: /जवाब भेजें/ }));
+
+    // Safety screen shows Hindi FIRST before English backup note
+    const hiHeading = await screen.findByRole("heading", { name: /अभी सहायता उपलब्ध है/ });
+    const enBackup = screen.getByText(/English support:/);
+    expect(
+      hiHeading.compareDocumentPosition(enBackup) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    // Helplines appear in Hindi with tap-to-call
+    expect(screen.getByRole("link", { name: /कॉल करें 14416/ })).toHaveAttribute("href", "tel:14416");
+    // No button to continue questionnaire
+    expect(screen.queryByRole("button", { name: /जवाब भेजें|आगे बढ़ें/ })).not.toBeInTheDocument();
+
+    // "Delete my answers" button is present below helplines and explains alert is kept
+    expect(screen.getByText(/गुमनाम सुरक्षा अलर्ट बना रहेगा/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /मेरे जवाब हटाएँ/ }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/आपके सहेजे गए जवाबों का टेक्स्ट हटा दिया गया है/)).toBeInTheDocument()
+    );
+    expect(fetchMock).toHaveBeenLastCalledWith(
+      expect.stringContaining("/sessions/sess-hi-1/answers"),
+      expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("translates all screens into Hinglish when Hinglish is chosen", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("fetch", vi.fn());
+    render(<App />);
+
+    await user.click(screen.getByLabelText(/Hinglish/i));
+    expect(screen.getByText(/Apni bhasha chunein/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Abhi madad chahiye\?/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Screening Shuru Karein/i })).toBeDisabled();
   });
 
   it("shows safety screen with helplines, no continue button, and keeps showing it after page refresh", async () => {
@@ -225,7 +500,6 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
 
     const fetchMock = vi
       .fn()
-      // Create session
       .mockResolvedValueOnce(
         mockJsonResponse(
           {
@@ -250,9 +524,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
           201
         )
       )
-      // Submit answer -> safety_stopped true
       .mockResolvedValueOnce(mockJsonResponse(safetyBody))
-      // Simulated page refresh -> GET /sessions/sess-safety-1
       .mockResolvedValueOnce(
         mockJsonResponse({
           session_id: "sess-safety-1",
@@ -265,6 +537,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
           safety_stopped: true,
           safe_message: "Please call Tele-MANAS 14416 right now.",
           helplines: DEFAULT_HELPLINES,
+          answers_deleted: false,
           disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
         })
       );
@@ -283,10 +556,9 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
       expect(screen.getByText(/Support is Available Right Now/i)).toBeInTheDocument()
     );
     expect(screen.getByRole("link", { name: /Call 14416/i })).toHaveAttribute("href", "tel:14416");
-    // Must have NO button to continue the questionnaire
     expect(screen.queryByRole("button", { name: /Continue|Next|Send Answer/i })).not.toBeInTheDocument();
 
-    // Simulate full page refresh (unmount + remount) -> must show safety screen again!
+    // Simulate full page refresh -> must show safety screen again!
     unmount();
     render(<App />);
 
@@ -308,8 +580,7 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toBeInTheDocument();
     });
-    expect(screen.getByText(/Could not reach the screening server/i)).toBeInTheDocument();
-    // Helplines must appear alongside the error!
+    expect(screen.getByText(/We could not reach the server right now/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Call 14416/i })).toHaveAttribute("href", "tel:14416");
     expect(screen.getByRole("link", { name: /Call 112/i })).toHaveAttribute("href", "tel:112");
   });
@@ -320,7 +591,6 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
 
     const fetchMock = vi
       .fn()
-      // GET /sessions/sess-done-1 -> completed
       .mockResolvedValueOnce(
         mockJsonResponse({
           session_id: "sess-done-1",
@@ -336,7 +606,6 @@ describe("Bilingual Screening Frontend (Phase 3)", () => {
           disclaimer: "Research demo only — NOT a clinical diagnosis tool.",
         })
       )
-      // DELETE /sessions/sess-done-1
       .mockResolvedValueOnce(mockJsonResponse({ deleted: true, session_id: "sess-done-1" }));
 
     vi.stubGlobal("fetch", fetchMock);

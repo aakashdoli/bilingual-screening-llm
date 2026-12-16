@@ -64,6 +64,7 @@ class ScreeningSession(Base):
     score_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     has_reviewer_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     alert_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    answers_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     answers: Mapped[List["ScreeningAnswer"]] = relationship(
         "ScreeningAnswer",
@@ -145,7 +146,7 @@ class ReviewerAlert(Base):
         String(64), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
     )
     answer_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("answers.id", ondelete="CASCADE"), nullable=True
+        Integer, ForeignKey("answers.id", ondelete="SET NULL"), nullable=True
     )
     # Allowed values: safety_stop, item9_unanswered
     alert_type: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -222,6 +223,8 @@ def _ensure_sqlite_columns(engine) -> None:
         if sess_cols and "last_activity_at" not in sess_cols:
             conn.exec_driver_sql("ALTER TABLE sessions ADD COLUMN last_activity_at DATETIME")
             conn.exec_driver_sql("UPDATE sessions SET last_activity_at = started_at WHERE last_activity_at IS NULL")
+        if sess_cols and "answers_deleted" not in sess_cols:
+            conn.exec_driver_sql("ALTER TABLE sessions ADD COLUMN answers_deleted BOOLEAN NOT NULL DEFAULT 0")
         ans_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(answers)").fetchall()}
         if ans_cols and "request_id" not in ans_cols:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN request_id VARCHAR(64)")

@@ -207,6 +207,7 @@ def _serialize_reviewer_session_summary(sess: ScreeningSession) -> Dict[str, Any
         "alert_reasons": sess.alert_reasons,
         "alerts_count": len(sess.alerts),
         "answers_count": len(sess.answers),
+        "answers_deleted": bool(sess.answers_deleted),
     }
 
 
@@ -225,6 +226,7 @@ def _serialize_respondent_session(sess: ScreeningSession) -> Dict[str, Any]:
         "safety_stopped": is_safety,
         "safe_message": SAFE_CRISIS_RESPONSE if is_safety else None,
         "helplines": HELPLINES if is_safety else None,
+        "answers_deleted": bool(sess.answers_deleted),
         "disclaimer": DISCLAIMER_TEXT,
     }
 
@@ -442,6 +444,43 @@ def create_app(
         db.commit()
         return {"deleted": True, "session_id": session_id, "disclaimer": DISCLAIMER_TEXT}
 
+    @app.delete("/sessions/{session_id}/answers")
+    def delete_session_answers(session_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
+        """Delete all saved answer text for a session while preserving any reviewer alerts.
+
+        Used on the safety screen so the respondent can remove their written/spoken text
+        while keeping the anonymous safety alert record (without answer text) for reviewers.
+        """
+        with db_write_lock:
+            sess = db.scalar(
+                select(ScreeningSession)
+                .options(selectinload(ScreeningSession.answers), selectinload(ScreeningSession.alerts))
+                .where(ScreeningSession.id == session_id)
+            )
+            if sess is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+            # Detach alert foreign keys before removing answer rows so alerts are preserved
+            for alert in sess.alerts:
+                alert.answer_id = None
+            db.flush()
+
+            for ans in list(sess.answers):
+                db.delete(ans)
+            sess.answers.clear()
+
+            sess.answers_deleted = True
+            sess.total_score = None
+            sess.score_complete = False
+            db.commit()
+
+            return {
+                "answers_deleted": True,
+                "reviewer_alert_preserved": len(sess.alerts) > 0,
+                "session_id": session_id,
+                "disclaimer": DISCLAIMER_TEXT,
+            }
+
     def _safety_stop_response(session_id: str, question_number: int, attempt_number: int) -> Dict[str, Any]:
         """Respondent-facing safety stop response: never includes internal safety_reasons."""
         return {
@@ -454,6 +493,68 @@ def create_app(
             "helplines": HELPLINES,
             "needs_followup": False,
             "marked_unanswered": False,
+            "retry_due_to_model_error": False,
+            "error": None,
+            "next_question": None,
+            "disclaimer": DISCLAIMER_TEXT,
+        }
+
+    def _idempotent_session_state_response(
+        sess: ScreeningSession, matched_answer: ScreeningAnswer
+    ) -> Dict[str, Any]:
+        """Return current respondent-safe session state on a repeated request_id (e.g., lost reply)."""
+        q_num = int(matched_answer.question_number)
+        att_num = int(matched_answer.attempt_number)
+        if sess.status == "stopped_for_safety":
+            return _safety_stop_response(sess.id, q_num, att_num)
+
+        if sess.status == "in_progress":
+            same_question = q_num == int(sess.current_question)
+            is_retry_error = bool(
+                same_question and matched_answer.model_error and not matched_answer.unanswered
+            )
+            is_followup = bool(
+                same_question
+                and matched_answer.needs_followup
+                and not matched_answer.unanswered
+                and not is_retry_error
+            )
+            fu_lang = sess.language if sess.language in FOLLOWUP_PROMPTS else "english"
+            return {
+                "session_id": sess.id,
+                "question_number": q_num,
+                "attempt_number": att_num,
+                "status": "in_progress",
+                "safety_stopped": False,
+                "safe_message": None,
+                "helplines": None,
+                "needs_followup": is_followup or is_retry_error,
+                "followup_prompt": FOLLOWUP_PROMPTS[fu_lang] if is_followup else None,
+                "remaining_followups": max(0, 3 - int(sess.current_attempts)) if is_followup else None,
+                "remaining_retries": max(0, 3 - int(sess.current_attempts)) if is_retry_error else None,
+                "marked_unanswered": bool(matched_answer.unanswered),
+                "retry_due_to_model_error": is_retry_error,
+                "error": (
+                    "The scoring model returned an invalid response or encountered an error. "
+                    "No score was guessed — please try sending your answer again."
+                )
+                if is_retry_error
+                else None,
+                "next_question": _question_payload(int(sess.current_question), sess.language),
+                "disclaimer": DISCLAIMER_TEXT,
+            }
+
+        return {
+            "session_id": sess.id,
+            "question_number": q_num,
+            "attempt_number": att_num,
+            "status": sess.status,
+            "safety_stopped": False,
+            "safe_message": None,
+            "helplines": None,
+            "needs_followup": False,
+            "followup_prompt": None,
+            "marked_unanswered": bool(matched_answer.unanswered),
             "retry_due_to_model_error": False,
             "error": None,
             "next_question": None,
@@ -568,7 +669,12 @@ def create_app(
             if sess is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
 
-            is_dup_req = bool(req.request_id and any(a.request_id == req.request_id for a in sess.answers))
+            matched_dup_answer = (
+                next((a for a in sess.answers if a.request_id == req.request_id), None)
+                if req.request_id
+                else None
+            )
+            is_dup_req = matched_dup_answer is not None
             is_stale_q = bool(
                 req.expected_question is not None and req.expected_question != int(sess.current_question)
             )
@@ -587,6 +693,11 @@ def create_app(
                     safety_reasons=fast_reasons,
                 )
 
+            # Idempotent retry for lost responses: if this exact request_id was already saved,
+            # return the current session state (200 OK) instead of an error or duplicate row.
+            if matched_dup_answer is not None:
+                return _idempotent_session_state_response(sess, matched_dup_answer)
+
             # Browser must NEVER be able to skip or continue past a safety stop
             if sess.status == "stopped_for_safety":
                 raise HTTPException(
@@ -604,11 +715,6 @@ def create_app(
                     detail=f"Session is already {sess.status} and cannot accept more answers.",
                 )
 
-            if is_dup_req:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Duplicate answer submission ignored.",
-                )
             if is_stale_q:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,

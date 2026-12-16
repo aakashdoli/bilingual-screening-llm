@@ -1,22 +1,25 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   abandonSession,
   createSession,
   deleteSession,
+  deleteSessionAnswers,
   generateRequestId,
   getSession,
   submitAnswer,
 } from "./api";
 import { HelpModal } from "./components/HelpModal";
 import { HelplineList } from "./components/HelplineList";
-import { DEFAULT_HELPLINES, DEFAULT_SAFE_MESSAGE } from "./helplines";
+import { DEFAULT_HELPLINES } from "./helplines";
+import { TRANSLATIONS } from "./i18n";
 import type { Helpline, QuestionPayload, ScreeningLanguage } from "./types";
 
 type Screen = "loading" | "start" | "question" | "safety" | "end";
 
 const STORAGE_SESSION_ID = "phq9_demo_session_id";
 const STORAGE_SAFETY_LOCK = "phq9_demo_safety_locked";
+const STORAGE_LANGUAGE = "phq9_demo_language";
 
 const LANGUAGE_OPTIONS: { value: ScreeningLanguage; title: string; subtitle: string }[] = [
   { value: "english", title: "English", subtitle: "Questions in English" },
@@ -24,9 +27,21 @@ const LANGUAGE_OPTIONS: { value: ScreeningLanguage; title: string; subtitle: str
   { value: "hinglish", title: "Hinglish", subtitle: "Hindi in Roman script" },
 ];
 
+function isValidLanguage(val: string | null): val is ScreeningLanguage {
+  return val === "english" || val === "hindi" || val === "hinglish";
+}
+
 export default function App() {
   const [screen, setScreen] = useState<Screen>("loading");
-  const [language, setLanguage] = useState<ScreeningLanguage>("hinglish");
+  const [language, setLanguage] = useState<ScreeningLanguage>(() => {
+    try {
+      const saved = sessionStorage.getItem(STORAGE_LANGUAGE);
+      if (isValidLanguage(saved)) return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return "english";
+  });
   const [consent, setConsent] = useState(false);
 
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -40,18 +55,40 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [serverUnreachable, setServerUnreachable] = useState(false);
 
-  const [safeMessage, setSafeMessage] = useState<string>(DEFAULT_SAFE_MESSAGE);
   const [helplines, setHelplines] = useState<Helpline[]>(DEFAULT_HELPLINES);
 
   const [deleting, setDeleting] = useState(false);
   const [deletedDone, setDeletedDone] = useState(false);
+  const [safetyAnswersDeleted, setSafetyAnswersDeleted] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const enterSafetyScreen = (msg?: string | null, lines?: Helpline[] | null) => {
-    setSafeMessage(msg || DEFAULT_SAFE_MESSAGE);
+  // Keeps the same request_id when retrying the same text after a lost reply
+  const pendingRequestRef = useRef<{
+    questionItem: number;
+    text: string;
+    requestId: string;
+  } | null>(null);
+
+  const t = TRANSLATIONS[language];
+
+  const selectLanguage = (lang: ScreeningLanguage) => {
+    setLanguage(lang);
+    try {
+      sessionStorage.setItem(STORAGE_LANGUAGE, lang);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const enterSafetyScreen = (
+    lines?: Helpline[] | null,
+    answersAlreadyDeleted = false
+  ) => {
     setHelplines(lines && lines.length > 0 ? lines : DEFAULT_HELPLINES);
     setErrorMessage(null);
     setServerUnreachable(false);
+    setSafetyAnswersDeleted(answersAlreadyDeleted);
+    pendingRequestRef.current = null;
     try {
       sessionStorage.setItem(STORAGE_SAFETY_LOCK, "1");
     } catch {
@@ -86,10 +123,10 @@ export default function App() {
         const sess = await getSession(savedId);
         if (cancelled) return;
         setSessionId(sess.session_id);
-        setLanguage(sess.language);
+        selectLanguage(sess.language);
 
         if (sess.safety_stopped || sess.status === "stopped_for_safety") {
-          enterSafetyScreen(sess.safe_message, sess.helplines);
+          enterSafetyScreen(sess.helplines, Boolean(sess.answers_deleted));
           return;
         }
         if (sess.status === "in_progress" && sess.question) {
@@ -126,11 +163,7 @@ export default function App() {
           return;
         }
         setServerUnreachable(true);
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : "Could not reconnect to the screening server."
-        );
+        setErrorMessage(TRANSLATIONS[language].errReconnectFailed);
         setScreen("start");
       }
     };
@@ -139,6 +172,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Show gentle "taking a few seconds" hint when local model is slow
@@ -162,14 +196,17 @@ export default function App() {
       const sess = await createSession(language, true);
       try {
         sessionStorage.setItem(STORAGE_SESSION_ID, sess.session_id);
+        sessionStorage.setItem(STORAGE_LANGUAGE, sess.language);
         sessionStorage.removeItem(STORAGE_SAFETY_LOCK);
       } catch {
         // ignore
       }
       setSessionId(sess.session_id);
       setDeletedDone(false);
+      setSafetyAnswersDeleted(false);
+      pendingRequestRef.current = null;
       if (sess.safety_stopped || sess.status === "stopped_for_safety") {
-        enterSafetyScreen(sess.safe_message, sess.helplines);
+        enterSafetyScreen(sess.helplines, Boolean(sess.answers_deleted));
       } else if (sess.question) {
         setQuestion(sess.question);
         setFollowupPrompt(null);
@@ -180,17 +217,51 @@ export default function App() {
     } catch (err) {
       const apiErr = err instanceof ApiError ? err : null;
       if (apiErr?.safetyStopped) {
-        enterSafetyScreen(apiErr.safeMessage, apiErr.helplines);
+        enterSafetyScreen(apiErr.helplines);
       } else {
         setServerUnreachable(apiErr ? apiErr.isNetworkError : true);
-        setErrorMessage(
-          err instanceof Error
-            ? err.message
-            : "Could not start the screening session. Please try again."
-        );
+        setErrorMessage(apiErr?.isNetworkError ? t.errServerUnreachable : t.errStartFailed);
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const syncSessionAfterConflict = async (activeSessionId: string) => {
+    try {
+      const sess = await getSession(activeSessionId);
+      pendingRequestRef.current = null;
+      if (sess.safety_stopped || sess.status === "stopped_for_safety") {
+        enterSafetyScreen(sess.helplines, Boolean(sess.answers_deleted));
+        return;
+      }
+      if (sess.status === "in_progress" && sess.question) {
+        setQuestion(sess.question);
+        setFollowupPrompt(null);
+        setAnswerText("");
+        setErrorMessage(null);
+        setServerUnreachable(false);
+        setInfoNotice(t.sessionSyncedNotice);
+        return;
+      }
+      if (sess.status === "completed") {
+        setQuestion(null);
+        setErrorMessage(null);
+        setScreen("end");
+        return;
+      }
+      // abandoned -> return to start cleanly
+      try {
+        sessionStorage.removeItem(STORAGE_SESSION_ID);
+      } catch {
+        // ignore
+      }
+      setSessionId(null);
+      setQuestion(null);
+      setScreen("start");
+    } catch {
+      setServerUnreachable(true);
+      setErrorMessage(t.errServerUnreachable);
     }
   };
 
@@ -200,7 +271,7 @@ export default function App() {
 
     const trimmed = answerText.trim();
     if (!trimmed) {
-      setErrorMessage("Please type your answer before sending.");
+      setErrorMessage(t.errEmptyAnswer);
       setServerUnreachable(false);
       return;
     }
@@ -210,7 +281,22 @@ export default function App() {
     setServerUnreachable(false);
     setInfoNotice(null);
 
-    const requestId = generateRequestId();
+    // Keep the exact same request_id if retrying the same text for the same question
+    let requestId: string;
+    if (
+      pendingRequestRef.current &&
+      pendingRequestRef.current.questionItem === question.item &&
+      pendingRequestRef.current.text === trimmed
+    ) {
+      requestId = pendingRequestRef.current.requestId;
+    } else {
+      requestId = generateRequestId();
+      pendingRequestRef.current = {
+        questionItem: question.item,
+        text: trimmed,
+        requestId,
+      };
+    }
 
     try {
       const resp = await submitAnswer(sessionId, {
@@ -220,24 +306,24 @@ export default function App() {
         request_id: requestId,
       });
 
+      // Server responded cleanly -> clear pending retry token
+      pendingRequestRef.current = null;
+
       // On ANY response with safety_stopped true, immediately show the safety screen
       if (resp.safety_stopped || resp.status === "stopped_for_safety") {
-        enterSafetyScreen(resp.safe_message, resp.helplines);
+        enterSafetyScreen(resp.helplines);
         return;
       }
 
-      if (resp.retry_due_to_model_error && resp.error) {
-        setErrorMessage(resp.error);
+      if (resp.retry_due_to_model_error) {
+        setErrorMessage(t.errModelRetry);
         setServerUnreachable(false);
         return;
       }
 
       if (resp.needs_followup && resp.next_question) {
         setQuestion(resp.next_question);
-        setFollowupPrompt(
-          resp.followup_prompt ||
-            "Could you clarify roughly how often this happened over the last 2 weeks?"
-        );
+        setFollowupPrompt(resp.followup_prompt || t.followupFallback);
         setAnswerText("");
         return;
       }
@@ -246,9 +332,7 @@ export default function App() {
       setAnswerText("");
 
       if (resp.marked_unanswered) {
-        setInfoNotice(
-          "Your previous question was saved as unanswered for a reviewer to check, and we moved to the next step."
-        );
+        setInfoNotice(t.unansweredMovedNotice);
       }
 
       if (resp.status === "completed" || !resp.next_question) {
@@ -260,16 +344,18 @@ export default function App() {
       setQuestion(resp.next_question);
     } catch (err) {
       if (err instanceof ApiError && err.safetyStopped) {
-        enterSafetyScreen(err.safeMessage, err.helplines);
+        enterSafetyScreen(err.helplines);
         return;
       }
+      // On ANY non-safety 409, reload session from server and show the right question
+      if (err instanceof ApiError && err.status === 409) {
+        await syncSessionAfterConflict(sessionId);
+        return;
+      }
+      // Keep pendingRequestRef intact so retrying sends the same request_id
       const isNet = err instanceof ApiError ? err.isNetworkError : true;
       setServerUnreachable(isNet);
-      setErrorMessage(
-        err instanceof Error
-          ? err.message
-          : "Could not reach the server. Your answer was not lost — please try again."
-      );
+      setErrorMessage(t.errServerUnreachable);
     } finally {
       setSubmitting(false);
     }
@@ -280,7 +366,7 @@ export default function App() {
     try {
       const resp = await abandonSession(sessionId);
       if (resp.safety_stopped || resp.status === "stopped_for_safety") {
-        enterSafetyScreen(resp.safe_message, resp.helplines);
+        enterSafetyScreen(resp.helplines, Boolean(resp.answers_deleted));
         return;
       }
     } catch {
@@ -291,11 +377,14 @@ export default function App() {
     } catch {
       // ignore
     }
+    pendingRequestRef.current = null;
     setSessionId(null);
     setQuestion(null);
     setAnswerText("");
     setFollowupPrompt(null);
     setInfoNotice(null);
+    setErrorMessage(null);
+    setServerUnreachable(false);
     setConsent(false);
     setScreen("start");
   };
@@ -317,9 +406,24 @@ export default function App() {
     } catch (err) {
       const isNet = err instanceof ApiError ? err.isNetworkError : true;
       setServerUnreachable(isNet);
-      setErrorMessage(
-        err instanceof Error ? err.message : "Could not delete your answers right now."
-      );
+      setErrorMessage(t.errDeleteFailed);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteSafetyAnswers = async () => {
+    if (!sessionId || deleting) return;
+    setDeleting(true);
+    setErrorMessage(null);
+    setServerUnreachable(false);
+    try {
+      await deleteSessionAnswers(sessionId);
+      setSafetyAnswersDeleted(true);
+    } catch (err) {
+      const isNet = err instanceof ApiError ? err.isNetworkError : true;
+      setServerUnreachable(isNet);
+      setErrorMessage(t.errDeleteFailed);
     } finally {
       setDeleting(false);
     }
@@ -332,6 +436,7 @@ export default function App() {
     } catch {
       // ignore
     }
+    pendingRequestRef.current = null;
     setSessionId(null);
     setQuestion(null);
     setAnswerText("");
@@ -340,6 +445,7 @@ export default function App() {
     setErrorMessage(null);
     setServerUnreachable(false);
     setDeletedDone(false);
+    setSafetyAnswersDeleted(false);
     setConsent(false);
     setScreen("start");
   };
@@ -349,14 +455,14 @@ export default function App() {
       <header className="top-bar">
         <div className="top-bar-inner">
           <div className="disclaimer-pill" role="note">
-            <span>Research demo only — NOT a clinical diagnosis tool</span>
+            <span>{t.topDisclaimer}</span>
           </div>
           <button
             type="button"
             className="help-link-btn"
             onClick={() => setHelpOpen(true)}
           >
-            Need help now?
+            {t.needHelpNow}
           </button>
         </div>
       </header>
@@ -364,86 +470,73 @@ export default function App() {
       <main className="main-content">
         {screen === "loading" && (
           <section className="card" aria-busy="true">
-            <h1>Loading screening session...</h1>
-            <p className="lead">Please wait a moment.</p>
+            <h1>{t.loadingTitle}</h1>
+            <p className="lead">{t.loadingLead}</p>
           </section>
         )}
 
         {screen === "start" && (
           <section className="card" aria-labelledby="start-title">
-            <h1 id="start-title">Bilingual PHQ-9 Mental-Health Screening Demo</h1>
-            <p className="lead">
-              Answer 9 short questions about the past 2 weeks in English, Hindi, or Hinglish.
-            </p>
+            <fieldset className="fieldset-reset" style={{ marginTop: 0 }}>
+              <legend className="fieldset-legend">{t.chooseLanguageLegend}</legend>
+              <div className="lang-grid" role="radiogroup" aria-label={t.chooseLanguageLegend}>
+                {LANGUAGE_OPTIONS.map((opt) => {
+                  const selected = language === opt.value;
+                  return (
+                    <label
+                      key={opt.value}
+                      className={`lang-card ${selected ? "lang-card--selected" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="language"
+                        value={opt.value}
+                        checked={selected}
+                        onChange={() => selectLanguage(opt.value)}
+                      />
+                      <span className="lang-title">{opt.title}</span>
+                      <span className="lang-sub">{opt.subtitle}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <h1 id="start-title">{t.startTitle}</h1>
+            <p className="lead">{t.startLead}</p>
 
             <div className="notice-box" role="note">
-              <strong>Before you begin (Research Demo Notice):</strong>
+              <strong>{t.noticeHeading}</strong>
               <ul>
-                <li>
-                  This is a <strong>research demo only — NOT a diagnosis tool</strong> and cannot
-                  replace a doctor or mental health professional.
-                </li>
-                <li>
-                  We do <strong>not</strong> ask for your name, phone number, or email.
-                </li>
-                <li>
-                  Your answers are saved anonymously so a human reviewer can check the AI prototype,
-                  and you can delete your answers at the end.
-                </li>
+                <li>{t.noticeItem1}</li>
+                <li>{t.noticeItem2}</li>
+                <li>{t.noticeItem3}</li>
               </ul>
             </div>
 
             {errorMessage && (
               <div className="banner-error" role="alert">
-                <div className="banner-error-title">Unable to connect</div>
+                <div className="banner-error-title">{t.errTitleConnect}</div>
                 <p>{errorMessage}</p>
                 {serverUnreachable && (
                   <div className="error-helplines">
                     <p>
-                      <strong>If you need support right now, please call a helpline directly:</strong>
+                      <strong>{t.errHelplinePrompt}</strong>
                     </p>
-                    <HelplineList compact />
+                    <HelplineList compact language={language} />
                   </div>
                 )}
               </div>
             )}
 
             <form onSubmit={handleStart}>
-              <fieldset className="fieldset-reset">
-                <legend className="fieldset-legend">1. Choose your preferred language</legend>
-                <div className="lang-grid" role="radiogroup" aria-label="Preferred language">
-                  {LANGUAGE_OPTIONS.map((opt) => {
-                    const selected = language === opt.value;
-                    return (
-                      <label
-                        key={opt.value}
-                        className={`lang-card ${selected ? "lang-card--selected" : ""}`}
-                      >
-                        <input
-                          type="radio"
-                          name="language"
-                          value={opt.value}
-                          checked={selected}
-                          onChange={() => setLanguage(opt.value)}
-                        />
-                        <span className="lang-title">{opt.title}</span>
-                        <span className="lang-sub">{opt.subtitle}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
-
               <label className="consent-label">
                 <input
                   type="checkbox"
                   checked={consent}
                   onChange={(e) => setConsent(e.target.checked)}
                 />
-                <span>
-                  I understand that this is a <strong>research demo, not a diagnosis tool</strong>,
-                  and I consent to answer these 9 screening questions anonymously.
-                </span>
+                <span>{t.consentText}</span>
               </label>
 
               <button
@@ -451,7 +544,7 @@ export default function App() {
                 className="btn-primary btn-full"
                 disabled={!consent || submitting}
               >
-                {submitting ? "Starting session..." : "Start Screening"}
+                {submitting ? t.startingButton : t.startButton}
               </button>
             </form>
           </section>
@@ -461,7 +554,7 @@ export default function App() {
           <section className="card" aria-labelledby="question-heading">
             <div className="progress-row">
               <span className="progress-label" aria-live="polite">
-                {question.item} of {question.total_questions}
+                {t.progressText(question.item, question.total_questions)}
               </span>
               <button
                 type="button"
@@ -469,7 +562,7 @@ export default function App() {
                 onClick={handleExitEarly}
                 disabled={submitting}
               >
-                Exit without finishing
+                {t.exitWithoutFinishing}
               </button>
             </div>
             <div
@@ -478,7 +571,7 @@ export default function App() {
               aria-valuenow={question.item}
               aria-valuemin={1}
               aria-valuemax={question.total_questions}
-              aria-label={`Question ${question.item} of ${question.total_questions}`}
+              aria-label={t.progressAria(question.item, question.total_questions)}
             >
               <div
                 className="progress-fill"
@@ -496,16 +589,15 @@ export default function App() {
                   className="btn-secondary"
                   disabled
                   aria-disabled="true"
-                  title="Voice playback is coming in Phase 4"
                 >
-                  Replay question (voice coming soon)
+                  {t.replayComingSoon}
                 </button>
               </div>
             </div>
 
             {followupPrompt && (
               <div className="banner-followup" role="status" aria-live="polite">
-                <strong>Quick clarification:</strong> {followupPrompt}
+                <strong>{t.followupPrefix}</strong> {followupPrompt}
               </div>
             )}
 
@@ -522,23 +614,20 @@ export default function App() {
               aria-disabled="true"
             >
               <span aria-hidden="true">🎤</span>
-              <span>Record voice answer</span>
-              <span className="mic-badge">coming soon</span>
+              <span>{t.micComingSoonLabel}</span>
+              <span className="mic-badge">{t.comingSoonBadge}</span>
             </button>
 
             {errorMessage && (
               <div className="banner-error" role="alert">
-                <div className="banner-error-title">Something went wrong</div>
+                <div className="banner-error-title">{t.errTitleGeneric}</div>
                 <p>{errorMessage}</p>
                 {serverUnreachable && (
                   <div className="error-helplines">
                     <p>
-                      <strong>
-                        The server could not be reached. If you need support right now, call a
-                        helpline directly:
-                      </strong>
+                      <strong>{t.errHelplinePrompt}</strong>
                     </p>
-                    <HelplineList compact />
+                    <HelplineList compact language={language} />
                   </div>
                 )}
               </div>
@@ -546,27 +635,27 @@ export default function App() {
 
             <form onSubmit={handleSubmitAnswer}>
               <label htmlFor="answer-input" className="answer-label">
-                Type your answer in English, Hindi, or Hinglish (you can edit before sending):
+                {t.answerLabel}
               </label>
               <textarea
                 id="answer-input"
                 className="answer-textarea"
                 value={answerText}
                 onChange={(e) => setAnswerText(e.target.value)}
-                placeholder="For example: Not at all / Kuch din aisa laga / लगभग हर दिन..."
+                placeholder={t.answerPlaceholder}
                 disabled={submitting}
                 rows={4}
               />
 
               {slowHint && submitting && (
                 <div className="banner-info" role="status" aria-live="polite">
-                  Still checking your answer — local AI scoring can take a few seconds. Please wait.
+                  {t.slowHint}
                 </div>
               )}
 
               <div className="answer-actions">
                 <span className="lead" style={{ fontSize: "0.9rem", margin: 0 }}>
-                  Answer naturally about the past 2 weeks.
+                  {t.answerHint}
                 </span>
                 <button
                   type="submit"
@@ -574,7 +663,7 @@ export default function App() {
                   disabled={submitting}
                   aria-busy={submitting}
                 >
-                  {submitting ? "Checking your answer..." : "Send Answer"}
+                  {submitting ? t.checkingButton : t.sendButton}
                 </button>
               </div>
             </form>
@@ -584,38 +673,52 @@ export default function App() {
         {screen === "safety" && (
           <section className="card card--safety" role="alert" aria-labelledby="safety-title">
             <h1 id="safety-title" className="safety-heading">
-              Support is Available Right Now
+              {t.safetyTitle}
             </h1>
-            <p>
-              {safeMessage.split("\n\n")[0].replace(/\*\*/g, "")}
-            </p>
+            <p>{t.safetyPrimaryMessage}</p>
 
-            <h2>Free, Confidential Helplines (Tap to Call)</h2>
-            <HelplineList helplines={helplines} />
+            <h2>{t.safetyHelplinesHeading}</h2>
+            <HelplineList helplines={helplines} language={language} />
 
-            <p className="safety-note">
-              हिंदी सहायता: यदि आप बहुत कठिन समय से गुज़र रहे हैं या खुद को नुकसान पहुँचाने के
-              विचार आ रहे हैं, तो कृपया अभी <strong>Tele-MANAS (14416 / 1800-891-4416)</strong> पर
-              निःशुल्क और गोपनीय सहायता के लिए कॉल करें।
-            </p>
-            <p className="safety-note">
-              This screening questionnaire has stopped and will not continue. Research demo only —
-              NOT a clinical diagnosis tool.
-            </p>
+            <p className="safety-note">{t.safetySecondaryNote}</p>
+            <p className="safety-note">{t.safetyStoppedNotice}</p>
+
+            {errorMessage && (
+              <div className="banner-error" role="alert">
+                <p>{errorMessage}</p>
+              </div>
+            )}
+
+            {sessionId && (
+              <div className="safety-delete-box">
+                {safetyAnswersDeleted ? (
+                  <div className="deleted-banner" role="status">
+                    {t.safetyDeletedBanner}
+                  </div>
+                ) : (
+                  <>
+                    <p className="safety-delete-explain">{t.safetyDeleteExplain}</p>
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      onClick={handleDeleteSafetyAnswers}
+                      disabled={deleting}
+                    >
+                      {deleting ? t.deletingAnswersBtn : t.deleteAnswersBtn}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
           </section>
         )}
 
         {screen === "end" && (
           <section className="card" aria-labelledby="end-title">
-            <h1 id="end-title">Thank You for Completing the Screening Demo</h1>
-            <p className="lead">
-              Your responses have been recorded anonymously for review in this research prototype.
-            </p>
+            <h1 id="end-title">{t.endTitle}</h1>
+            <p className="lead">{t.endLead}</p>
             <div className="notice-box" role="note">
-              <strong>Reminder:</strong> This is a <strong>research demo only — NOT a diagnosis tool</strong>.
-              Scores are not shown here and cannot diagnose any mental health condition. If you
-              would like to talk to someone about how you have been feeling, please reach out to a
-              qualified professional or tap <strong>Need help now?</strong> above.
+              <strong>{t.endReminderLabel}</strong> {t.endReminderBody}
             </div>
 
             {errorMessage && (
@@ -623,7 +726,7 @@ export default function App() {
                 <p>{errorMessage}</p>
                 {serverUnreachable && (
                   <div className="error-helplines">
-                    <HelplineList compact />
+                    <HelplineList compact language={language} />
                   </div>
                 )}
               </div>
@@ -631,7 +734,7 @@ export default function App() {
 
             {deletedDone ? (
               <div className="deleted-banner" role="status">
-                Your saved answers for this session have been permanently deleted.
+                {t.deletedBanner}
               </div>
             ) : (
               sessionId && (
@@ -642,7 +745,7 @@ export default function App() {
                     onClick={handleDeleteAnswers}
                     disabled={deleting}
                   >
-                    {deleting ? "Deleting your answers..." : "Delete my answers"}
+                    {deleting ? t.deletingAnswersBtn : t.deleteAnswersBtn}
                   </button>
                 </div>
               )
@@ -650,7 +753,7 @@ export default function App() {
 
             <div className="end-actions">
               <button type="button" className="btn-secondary" onClick={handleStartFresh}>
-                Start a new demo session
+                {t.startNewSessionBtn}
               </button>
             </div>
           </section>
@@ -658,11 +761,12 @@ export default function App() {
       </main>
 
       <footer className="footer-note">
-        Research demo only — NOT a clinical diagnosis tool. In an emergency in India, call{" "}
-        <a href="tel:112">112</a> or <a href="tel:14416">Tele-MANAS 14416</a>.
+        {t.footerPrefix}{" "}
+        <a href="tel:112">112</a> {t.footerOr}{" "}
+        <a href="tel:14416">Tele-MANAS 14416</a>.
       </footer>
 
-      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} language={language} />
     </div>
   );
 }

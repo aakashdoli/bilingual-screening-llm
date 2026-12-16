@@ -28,6 +28,7 @@ export interface SessionResponse {
   safety_stopped: boolean;
   safe_message: string | null;
   helplines: Helpline[] | null;
+  answers_deleted?: boolean;
   disclaimer: string;
 }
 
