@@ -1,0 +1,185 @@
+{
+  "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+  "method": "4-bit QLoRA (MLX Metal -> Hugging Face PEFT)",
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "lora_dropout": 0.05,
+  "lora_layers": 16,
+  "layers_to_transform": [
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27
+  ],
+  "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj"
+  ],
+  "epochs": 1,
+  "configured_cosine_epochs": 2,
+  "checkpoint_note": "Evaluated Epoch 1 checkpoint (step 85/170), where validation loss converged from 0.1734 to 0.0098.",
+  "learning_rate": 0.0002,
+  "batch_size": 4,
+  "grad_accum": 4,
+  "effective_batch_size": 16,
+  "max_length": 512,
+  "seed": 42,
+  "train_examples": 1350,
+  "val_examples": 150,
+  "trainable_params": 2490368,
+  "total_params": 1543714304,
+  "trainable_pct": 0.1613,
+  "hardware": {
+    "device": "mps",
+    "gpu_name": "Apple M3",
+    "unified_memory_gb": 16.0
+  },
+  "train_seconds": 1921.0,
+  "adapter_dir": "adapters/qwen2.5-1.5b-phq9-lora",
+  "adapter_weights_mb": 4.77,
+  "adapter_size_mb": 15.66,
+  "log_history": [
+    {
+      "step": 0,
+      "epoch": 0.0,
+      "eval_loss": 0.1734
+    },
+    {
+      "step": 1,
+      "epoch": 0.01,
+      "loss": 0.2032,
+      "learning_rate": 2e-05
+    },
+    {
+      "step": 5,
+      "epoch": 0.06,
+      "loss": 0.1264,
+      "learning_rate": 0.0001
+    },
+    {
+      "step": 10,
+      "epoch": 0.12,
+      "loss": 0.0664,
+      "learning_rate": 0.0002
+    },
+    {
+      "step": 15,
+      "epoch": 0.18,
+      "loss": 0.0665,
+      "learning_rate": 0.0002
+    },
+    {
+      "step": 20,
+      "epoch": 0.24,
+      "loss": 0.0467,
+      "learning_rate": 0.000198
+    },
+    {
+      "step": 25,
+      "epoch": 0.3,
+      "loss": 0.0277,
+      "learning_rate": 0.000196
+    },
+    {
+      "step": 28,
+      "epoch": 0.33,
+      "eval_loss": 0.0232
+    },
+    {
+      "step": 30,
+      "epoch": 0.35,
+      "loss": 0.0361,
+      "learning_rate": 0.000193
+    },
+    {
+      "step": 35,
+      "epoch": 0.41,
+      "loss": 0.0212,
+      "learning_rate": 0.000189
+    },
+    {
+      "step": 40,
+      "epoch": 0.47,
+      "loss": 0.0169,
+      "learning_rate": 0.000184
+    },
+    {
+      "step": 45,
+      "epoch": 0.53,
+      "loss": 0.0184,
+      "learning_rate": 0.000179
+    },
+    {
+      "step": 50,
+      "epoch": 0.59,
+      "loss": 0.0146,
+      "learning_rate": 0.000172
+    },
+    {
+      "step": 55,
+      "epoch": 0.65,
+      "loss": 0.0207,
+      "learning_rate": 0.000165
+    },
+    {
+      "step": 56,
+      "epoch": 0.66,
+      "eval_loss": 0.0104
+    },
+    {
+      "step": 60,
+      "epoch": 0.71,
+      "loss": 0.0096,
+      "learning_rate": 0.000157
+    },
+    {
+      "step": 65,
+      "epoch": 0.77,
+      "loss": 0.0113,
+      "learning_rate": 0.000149
+    },
+    {
+      "step": 70,
+      "epoch": 0.83,
+      "loss": 0.0066,
+      "learning_rate": 0.00014
+    },
+    {
+      "step": 75,
+      "epoch": 0.89,
+      "loss": 0.0148,
+      "learning_rate": 0.000131
+    },
+    {
+      "step": 80,
+      "epoch": 0.95,
+      "loss": 0.0085,
+      "learning_rate": 0.000121
+    },
+    {
+      "step": 84,
+      "epoch": 0.99,
+      "eval_loss": 0.0098
+    },
+    {
+      "step": 85,
+      "epoch": 1.0,
+      "loss": 0.0154,
+      "learning_rate": 0.000112
+    }
+  ]
+}

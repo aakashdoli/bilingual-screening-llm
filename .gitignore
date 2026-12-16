@@ -14,12 +14,13 @@ venv/
 .vscode/
 .idea/
 
-# Training artifacts / checkpoints (keep final LoRA adapter & reports)
+# Training artifacts / checkpoints (keep final LoRA adapter weights & reports)
 outputs/
 checkpoints/
 wandb/
 *.ckpt
 *.log
+adapters/*/tokenizer.json
 
 # Hugging Face local cache / tokens
 .hf_token
