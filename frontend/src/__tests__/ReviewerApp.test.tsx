@@ -228,6 +228,9 @@ describe("Phase 5: Reviewer Portal", () => {
       if (url.endsWith("/reviewer/login")) {
         return mockJsonResponse({ access_token: "tok-logout-test", token_type: "bearer", expires_in: 3600 });
       }
+      if (url.endsWith("/reviewer/logout")) {
+        return mockJsonResponse({ logged_out: true });
+      }
       if (url.endsWith("/reviewer/sessions")) {
         return mockJsonResponse({ count: 2, sessions: SAMPLE_SESSIONS, disclaimer: "Research demo" });
       }
@@ -246,8 +249,12 @@ describe("Phase 5: Reviewer Portal", () => {
       expect(screen.getByText(/Reviewer Dashboard — Screening Sessions/i)).toBeInTheDocument()
     );
 
-    // Click Log out -> immediately returns to Login screen and clears token
+    // Click Log out -> calls POST /reviewer/logout, immediately returns to Login screen and clears token
     await user.click(screen.getByRole("button", { name: /Log out/i }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/reviewer/logout"),
+      expect.objectContaining({ method: "POST" })
+    );
     expect(screen.getByRole("heading", { name: /Reviewer Portal Sign In/i })).toBeInTheDocument();
     expect(screen.queryByText(/Reviewer Dashboard/i)).not.toBeInTheDocument();
     expect(sessionStorage.getItem("phq9_reviewer_token")).toBeNull();

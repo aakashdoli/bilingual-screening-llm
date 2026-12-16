@@ -46,6 +46,7 @@ from app.db import (
     ScreeningSession,
     create_db_sessionmaker,
     export_sessions_csv,
+    format_utc_iso,
     mark_stale_sessions_abandoned,
     normalize_safety_reasons,
     recompute_session_score,
@@ -191,7 +192,7 @@ def _serialize_reviewer_answer(ans: ScreeningAnswer) -> Dict[str, Any]:
         "safety_reasons": ans.safety_reasons,
         "is_late_answer": ans.is_late_answer,
         "model_error": ans.model_error,
-        "created_at": ans.created_at.isoformat() if ans.created_at else None,
+        "created_at": format_utc_iso(ans.created_at),
     }
 
 
@@ -202,8 +203,8 @@ def _serialize_alert(alert: ReviewerAlert) -> Dict[str, Any]:
         "alert_type": alert.alert_type,
         "question_number": alert.question_number,
         "reasons": alert.reasons,
-        "created_at": alert.created_at.isoformat() if alert.created_at else None,
-        "seen_at": alert.seen_at.isoformat() if alert.seen_at else None,
+        "created_at": format_utc_iso(alert.created_at),
+        "seen_at": format_utc_iso(alert.seen_at),
     }
 
 
@@ -212,9 +213,9 @@ def _serialize_reviewer_session_summary(sess: ScreeningSession) -> Dict[str, Any
         "id": sess.id,
         "language": sess.language,
         "status": sess.status,
-        "consent_at": sess.consent_at.isoformat() if sess.consent_at else None,
-        "started_at": sess.started_at.isoformat() if sess.started_at else None,
-        "ended_at": sess.ended_at.isoformat() if sess.ended_at else None,
+        "consent_at": format_utc_iso(sess.consent_at),
+        "started_at": format_utc_iso(sess.started_at),
+        "ended_at": format_utc_iso(sess.ended_at),
         "screening_total_score": sess.total_score,
         "score_complete": sess.score_complete,
         "has_reviewer_alert": sess.has_reviewer_alert,
@@ -258,6 +259,7 @@ def create_app(
     abandon_timeout_minutes: Optional[int] = None,
     clock: Optional[Callable[[], float]] = None,
     login_lockout_seconds: int = 30,
+    reviewer_idle_timeout_seconds: Optional[int] = None,
     preload_models: Optional[bool] = None,
 ) -> FastAPI:
     should_preload = (
@@ -321,6 +323,37 @@ def create_app(
     login_lock = threading.Lock()
     login_clock = clock or time.monotonic
     login_state: Dict[str, Any] = {"failed_attempts": 0, "locked_until": 0.0}
+    idle_timeout_s = (
+        int(reviewer_idle_timeout_seconds)
+        if reviewer_idle_timeout_seconds is not None
+        else int(os.environ.get("REVIEWER_IDLE_TIMEOUT_SECONDS", str(30 * 60)))
+    )
+    reviewer_session_lock = threading.Lock()
+    reviewer_sessions: Dict[str, float] = {}
+    revoked_jtis: set[str] = set()
+
+    def require_active_reviewer(payload: dict = Depends(require_reviewer)) -> dict:
+        """Enforce server-side revocation (logout) and 30-minute server-side idle expiry."""
+        jti = str(payload.get("jti") or "")
+        now = float(login_clock())
+        with reviewer_session_lock:
+            if not jti or jti in revoked_jtis or jti not in reviewer_sessions:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Reviewer session has been logged out or is invalid.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            last_seen = float(reviewer_sessions[jti])
+            if (now - last_seen) >= float(idle_timeout_s):
+                reviewer_sessions.pop(jti, None)
+                revoked_jtis.add(jti)
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Reviewer session expired after 30 minutes without activity.",
+                    headers={"WWW-Authenticate": "Bearer"},
+                )
+            reviewer_sessions[jti] = now
+        return payload
 
     def get_session_factory():
         if state["session_factory"] is None:
@@ -1194,16 +1227,33 @@ def create_app(
             login_state["locked_until"] = 0.0
 
         token, ttl = create_access_token(secret=secret)
+        from app.auth import verify_access_token
+
+        parsed_tok = verify_access_token(token, secret)
+        if parsed_tok and parsed_tok.get("jti"):
+            with reviewer_session_lock:
+                reviewer_sessions[str(parsed_tok["jti"])] = float(login_clock())
         return {
             "access_token": token,
             "token_type": "bearer",
             "expires_in": ttl,
+            "idle_timeout_seconds": idle_timeout_s,
             "disclaimer": DISCLAIMER_TEXT,
         }
 
+    @app.post("/reviewer/logout")
+    def reviewer_logout(reviewer: dict = Depends(require_active_reviewer)) -> Dict[str, Any]:
+        """Cancel the reviewer bearer token immediately on the server."""
+        jti = str(reviewer.get("jti") or "")
+        with reviewer_session_lock:
+            if jti:
+                reviewer_sessions.pop(jti, None)
+                revoked_jtis.add(jti)
+        return {"logged_out": True, "disclaimer": DISCLAIMER_TEXT}
+
     @app.get("/reviewer/sessions")
     def reviewer_list_sessions(
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Dict[str, Any]:
         mark_stale_sessions_abandoned(db, timeout_minutes=abandon_timeout_minutes)
@@ -1221,7 +1271,7 @@ def create_app(
     @app.get("/reviewer/sessions/{session_id}")
     def reviewer_get_session(
         session_id: str,
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Dict[str, Any]:
         mark_stale_sessions_abandoned(db, timeout_minutes=abandon_timeout_minutes)
@@ -1243,7 +1293,7 @@ def create_app(
         session_id: str,
         answer_id: int,
         req: ReviewerScoreUpdateRequest,
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Dict[str, Any]:
         sess = db.scalar(
@@ -1278,7 +1328,7 @@ def create_app(
     def reviewer_mark_alert_seen(
         session_id: str,
         alert_id: int,
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Dict[str, Any]:
         """Mark a reviewer alert as seen and record the UTC timestamp."""
@@ -1308,7 +1358,7 @@ def create_app(
     @app.delete("/reviewer/sessions/{session_id}")
     def reviewer_delete_session(
         session_id: str,
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Dict[str, Any]:
         sess = db.get(ScreeningSession, session_id)
@@ -1320,7 +1370,7 @@ def create_app(
 
     @app.get("/reviewer/export.csv")
     def reviewer_export_csv(
-        _reviewer: dict = Depends(require_reviewer),
+        _reviewer: dict = Depends(require_active_reviewer),
         db: Session = Depends(get_db),
     ) -> Response:
         mark_stale_sessions_abandoned(db, timeout_minutes=abandon_timeout_minutes)

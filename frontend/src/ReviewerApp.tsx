@@ -8,6 +8,7 @@ import {
   reviewerGetSession,
   reviewerListSessions,
   reviewerLogin,
+  reviewerLogout,
   reviewerMarkAlertSeen,
 } from "./reviewerApi";
 import type {
@@ -234,6 +235,16 @@ export default function ReviewerApp() {
       });
   }, [token, loadSessions]);
 
+  const handleExplicitLogout = () => {
+    const activeTok = token;
+    if (activeTok) {
+      void reviewerLogout(activeTok).catch(() => {
+        // Still complete client logout even if server is unreachable
+      });
+    }
+    clearAuthAndLogout("You have been logged out.");
+  };
+
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     if (!password.trim() || loginBusy) return;
@@ -430,7 +441,7 @@ export default function ReviewerApp() {
               <button
                 type="button"
                 className="help-link-btn"
-                onClick={() => clearAuthAndLogout("You have been logged out.")}
+                onClick={handleExplicitLogout}
               >
                 Log out
               </button>

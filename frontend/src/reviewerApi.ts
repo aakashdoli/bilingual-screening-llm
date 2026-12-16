@@ -71,6 +71,13 @@ export function reviewerLogin(
   });
 }
 
+export function reviewerLogout(token: string): Promise<{ logged_out: boolean }> {
+  return reviewerRequestJson("/reviewer/logout", {
+    method: "POST",
+    token,
+  });
+}
+
 export function reviewerListSessions(
   token: string
 ): Promise<{ count: number; sessions: ReviewerSessionSummary[]; disclaimer: string }> {

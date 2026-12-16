@@ -1308,6 +1308,114 @@ def test_phase5_reviewer_mark_alert_seen_with_timestamp_and_auth(tmp_path: Path,
     assert reloaded["unseen_alerts_count"] == 0
 
 
+# ---------------------------------------------------------------------------
+# 12. Phase 5 Fixes (Part A): UTC 'Z' Timestamps (Asia/Kolkata) & Server-Side
+#     Logout + 30-Minute Server-Side Idle Expiry
+# ---------------------------------------------------------------------------
+
+
+def test_part_a_all_timestamps_have_utc_z_and_convert_correctly_to_asia_kolkata(
+    tmp_path: Path, reviewer_env: str
+):
+    """API and CSV timestamps must include 'Z' so Asia/Kolkata renders +5h30m ahead of UTC, not 5.5h early."""
+    from datetime import datetime, timezone
+    from zoneinfo import ZoneInfo
+
+    client = _make_client(tmp_path, lambda i, a: json.dumps({
+        "item": i, "score": 3, "language": "english", "needs_followup": False, "safety_flag": True
+    }))
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{sess_id}/answers", json={"text": "I want to die"})
+
+    headers = _login_reviewer(client, reviewer_env)
+    summary = client.get("/reviewer/sessions", headers=headers).json()["sessions"][0]
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    alert_id = detail["alerts"][0]["id"]
+    seen_alert = client.patch(
+        f"/reviewer/sessions/{sess_id}/alerts/{alert_id}/seen",
+        headers=headers,
+    ).json()["alert"]
+
+    csv_text = client.get("/reviewer/export.csv", headers=headers).text
+    csv_row = list(csv.DictReader(io.StringIO(csv_text)))[0]
+
+    timestamps = [
+        summary["consent_at"],
+        summary["started_at"],
+        summary["ended_at"],
+        detail["answers"][0]["created_at"],
+        detail["alerts"][0]["created_at"],
+        seen_alert["seen_at"],
+        csv_row["consent_at"],
+        csv_row["started_at"],
+        csv_row["ended_at"],
+        csv_row["answer_created_at"],
+    ]
+
+    kolkata = ZoneInfo("Asia/Kolkata")
+    for ts in timestamps:
+        assert ts is not None and ts.endswith("Z"), f"Expected UTC 'Z' suffix, got: {ts!r}"
+        parsed_utc = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        assert parsed_utc.tzinfo == timezone.utc
+        parsed_ist = parsed_utc.astimezone(kolkata)
+        # Asia/Kolkata is strictly UTC+05:30 (19800 seconds offset)
+        assert parsed_ist.utcoffset().total_seconds() == 5 * 3600 + 30 * 60
+        # Wall-clock hour/minute in IST must differ from UTC wall-clock by +5h30m
+        utc_minutes = parsed_utc.hour * 60 + parsed_utc.minute
+        ist_minutes = parsed_ist.hour * 60 + parsed_ist.minute
+        assert (ist_minutes - utc_minutes) % (24 * 60) == 330
+
+
+def test_part_a_server_logout_and_30_min_idle_expiry_return_401(
+    tmp_path: Path, reviewer_env: str
+):
+    """Server must reject old reviewer tokens with 401 after logout OR after 30 minutes without activity."""
+    fake_now = [10_000.0]
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(lambda i, a: json.dumps({
+            "item": i, "score": 0, "language": "english", "needs_followup": False, "safety_flag": False
+        }))),
+        database_url=f"sqlite:///{tmp_path / 'logout_idle.db'}",
+        clock=lambda: fake_now[0],
+        reviewer_idle_timeout_seconds=30 * 60,
+    )
+    client = TestClient(app)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # 1. Explicit logout cancels key on server -> old key gets 401 everywhere
+    tok1 = client.post("/reviewer/login", json={"password": reviewer_env}).json()["access_token"]
+    h1 = {"Authorization": f"Bearer {tok1}"}
+    assert client.get("/reviewer/sessions", headers=h1).status_code == 200
+
+    out_resp = client.post("/reviewer/logout", headers=h1)
+    assert out_resp.status_code == 200
+    assert out_resp.json()["logged_out"] is True
+
+    assert client.get("/reviewer/sessions", headers=h1).status_code == 401
+    assert client.get(f"/reviewer/sessions/{sess_id}", headers=h1).status_code == 401
+    assert client.get("/reviewer/export.csv", headers=h1).status_code == 401
+    assert client.post("/reviewer/logout", headers=h1).status_code == 401
+
+    # 2. Server-side 30-minute inactivity expiry -> old key gets 401
+    tok2 = client.post("/reviewer/login", json={"password": reviewer_env}).json()["access_token"]
+    h2 = {"Authorization": f"Bearer {tok2}"}
+
+    # At +29 minutes: still active (and refreshes last activity timestamp!)
+    fake_now[0] += 29 * 60
+    assert client.get("/reviewer/sessions", headers=h2).status_code == 200
+
+    # At +29 more minutes after activity: still active
+    fake_now[0] += 29 * 60
+    assert client.get("/reviewer/sessions", headers=h2).status_code == 200
+
+    # Now sit idle for 30 minutes + 1 second -> server expires token with 401!
+    fake_now[0] += 30 * 60 + 1
+    assert client.get("/reviewer/sessions", headers=h2).status_code == 401
+    assert client.get(f"/reviewer/sessions/{sess_id}", headers=h2).status_code == 401
+    assert client.get("/reviewer/export.csv", headers=h2).status_code == 401
+
+
+
 
 
 

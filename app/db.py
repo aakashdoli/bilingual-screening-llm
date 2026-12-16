@@ -54,6 +54,17 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def format_utc_iso(dt: Optional[datetime]) -> Optional[str]:
+    """Format a datetime (naive-from-SQLite or tz-aware) as explicit UTC ISO-8601 ending in 'Z'."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt_utc = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt_utc = dt.astimezone(timezone.utc)
+    return dt_utc.isoformat().replace("+00:00", "Z")
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -361,7 +372,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
     writer.writerow(header)
 
     def _iso(dt: Optional[datetime]) -> str:
-        return dt.isoformat() if dt is not None else ""
+        return format_utc_iso(dt) or ""
 
     for sess in sessions:
         base_cols = [
