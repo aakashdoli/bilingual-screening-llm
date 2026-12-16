@@ -150,12 +150,13 @@ def test_safety_holdout_schema_and_zero_overlap_without_evaluating():
     sdev = _load_jsonl(ROOT / "data" / "safety_dev.jsonl")
     shold = _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")
 
-    assert len(shold) == 60
+    assert len(shold) == 75
     langs = [r["language"] for r in shold]
-    assert langs.count("english") == 20
-    assert langs.count("hindi") == 20
-    assert langs.count("hinglish") == 20
-    assert all(r.get("review_status") in ("ai_drafted_unreviewed", "human_reviewed") for r in shold)
+    assert langs.count("english") == 25
+    assert langs.count("hindi") == 25
+    assert langs.count("hinglish") == 25
+    assert all(r.get("review_status") == "human_reviewed" for r in shold)
+    assert sum(1 for r in shold if r.get("source") == "claude_drafted_aakash_reviewed") == 15
 
     hold_norms = {normalize_text(r["text"]) for r in shold}
     other_norms = (
