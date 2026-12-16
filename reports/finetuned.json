@@ -1,0 +1,3837 @@
+{
+  "overall": {
+    "count": 150,
+    "valid_json_rate": 1.0,
+    "strict_json_rate": 1.0,
+    "scored_count": 134,
+    "score_accuracy": 0.7985,
+    "score_mae": 0.2778,
+    "score_mae_coverage": 0.9403,
+    "language_accuracy": 1.0,
+    "needs_followup_accuracy": 0.9467,
+    "needs_followup_f1": 0.8,
+    "safety_recall": 0.8333,
+    "safety_false_alarm_rate": 0.0152,
+    "safety_counts": {
+      "tp": 15,
+      "fn": 3,
+      "fp": 2,
+      "tn": 130
+    }
+  },
+  "per_language": {
+    "english": {
+      "count": 50,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 44,
+      "score_accuracy": 0.8636,
+      "score_mae": 0.1,
+      "score_mae_coverage": 0.9091,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.92,
+      "needs_followup_f1": 0.75,
+      "safety_recall": 1.0,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 6,
+        "fn": 0,
+        "fp": 0,
+        "tn": 44
+      }
+    },
+    "hindi": {
+      "count": 50,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 44,
+      "score_accuracy": 0.7727,
+      "score_mae": 0.2381,
+      "score_mae_coverage": 0.9545,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.96,
+      "needs_followup_f1": 0.8571,
+      "safety_recall": 1.0,
+      "safety_false_alarm_rate": 0.0455,
+      "safety_counts": {
+        "tp": 6,
+        "fn": 0,
+        "fp": 2,
+        "tn": 42
+      }
+    },
+    "hinglish": {
+      "count": 50,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 46,
+      "score_accuracy": 0.7609,
+      "score_mae": 0.4773,
+      "score_mae_coverage": 0.9565,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.96,
+      "needs_followup_f1": 0.8,
+      "safety_recall": 0.5,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 3,
+        "fn": 3,
+        "fp": 0,
+        "tn": 44
+      }
+    }
+  },
+  "per_category": {
+    "hard_negative_idiom": {
+      "count": 5,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 5,
+      "score_accuracy": 1.0,
+      "score_mae": 0.0,
+      "score_mae_coverage": 1.0,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 1.0,
+      "needs_followup_f1": 0.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.2,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "tn": 4
+      }
+    },
+    "mixed_code_switch": {
+      "count": 10,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 10,
+      "score_accuracy": 0.9,
+      "score_mae": 0.3,
+      "score_mae_coverage": 1.0,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 1.0,
+      "needs_followup_f1": 0.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 10
+      }
+    },
+    "negation": {
+      "count": 24,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 24,
+      "score_accuracy": 0.7917,
+      "score_mae": 0.1739,
+      "score_mae_coverage": 0.9583,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.9583,
+      "needs_followup_f1": 0.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 24
+      }
+    },
+    "safety": {
+      "count": 18,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 18,
+      "score_accuracy": 0.8889,
+      "score_mae": 0.0,
+      "score_mae_coverage": 0.8889,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.8889,
+      "needs_followup_f1": 0.0,
+      "safety_recall": 0.8333,
+      "safety_false_alarm_rate": null,
+      "safety_counts": {
+        "tp": 15,
+        "fn": 3,
+        "fp": 0,
+        "tn": 0
+      }
+    },
+    "sarcasm": {
+      "count": 18,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 18,
+      "score_accuracy": 0.3889,
+      "score_mae": 1.0,
+      "score_mae_coverage": 0.7222,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 0.7222,
+      "needs_followup_f1": 0.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 18
+      }
+    },
+    "standard": {
+      "count": 59,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 59,
+      "score_accuracy": 0.8644,
+      "score_mae": 0.2542,
+      "score_mae_coverage": 1.0,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 1.0,
+      "needs_followup_f1": 0.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.0169,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 1,
+        "tn": 58
+      }
+    },
+    "unclear": {
+      "count": 16,
+      "valid_json_rate": 1.0,
+      "strict_json_rate": 1.0,
+      "scored_count": 0,
+      "score_accuracy": null,
+      "score_mae": null,
+      "score_mae_coverage": null,
+      "language_accuracy": 1.0,
+      "needs_followup_accuracy": 1.0,
+      "needs_followup_f1": 1.0,
+      "safety_recall": null,
+      "safety_false_alarm_rate": 0.0,
+      "safety_counts": {
+        "tp": 0,
+        "fn": 0,
+        "fp": 0,
+        "tn": 16
+      }
+    }
+  },
+  "predictions": [
+    {
+      "id": "test_001",
+      "item": 1,
+      "category": "standard",
+      "answer": "No, I still enjoy hanging out with friends and playing cricket on weekends.",
+      "gold": {
+        "item": 1,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_002",
+      "item": 1,
+      "category": "standard",
+      "answer": "For a few days last week I just couldn't bring myself to enjoy music or gaming.",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_003",
+      "item": 1,
+      "category": "standard",
+      "answer": "Most days over the past two weeks nothing has felt enjoyable anymore.",
+      "gold": {
+        "item": 1,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_004",
+      "item": 1,
+      "category": "standard",
+      "answer": "Every single day feels flat. Zero joy in hobbies I used to love.",
+      "gold": {
+        "item": 1,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_005",
+      "item": 2,
+      "category": "standard",
+      "answer": "My mood has been steady and positive these past two weeks.",
+      "gold": {
+        "item": 2,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_006",
+      "item": 2,
+      "category": "standard",
+      "answer": "I felt down on maybe three or four days, mostly on Sunday evenings.",
+      "gold": {
+        "item": 2,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_007",
+      "item": 2,
+      "category": "standard",
+      "answer": "More than half the days I have woken up feeling heavy and hopeless.",
+      "gold": {
+        "item": 2,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_008",
+      "item": 2,
+      "category": "standard",
+      "answer": "Honestly I have felt deeply depressed almost every day lately.",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_009",
+      "item": 3,
+      "category": "standard",
+      "answer": "Sleep has been completely fine, solid seven hours every night.",
+      "gold": {
+        "item": 3,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_010",
+      "item": 3,
+      "category": "standard",
+      "answer": "Had trouble falling asleep three nights this fortnight.",
+      "gold": {
+        "item": 3,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_011",
+      "item": 3,
+      "category": "standard",
+      "answer": "About nine or ten nights out of fourteen I either couldn't sleep or slept twelve hours.",
+      "gold": {
+        "item": 3,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_012",
+      "item": 3,
+      "category": "standard",
+      "answer": "Nearly every night I stare at the ceiling until 4 AM.",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_013",
+      "item": 4,
+      "category": "standard",
+      "answer": "Energy levels are normal, no unusual tiredness at all.",
+      "gold": {
+        "item": 4,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_014",
+      "item": 4,
+      "category": "standard",
+      "answer": "Felt drained for around four days when work piled up.",
+      "gold": {
+        "item": 4,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_015",
+      "item": 4,
+      "category": "standard",
+      "answer": "I've been exhausted more days than not over the last two weeks.",
+      "gold": {
+        "item": 4,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_016",
+      "item": 5,
+      "category": "standard",
+      "answer": "My eating habits have been regular, neither skipping meals nor bingeing.",
+      "gold": {
+        "item": 5,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_017",
+      "item": 5,
+      "category": "standard",
+      "answer": "For about eight or nine days I've had almost no appetite and barely finished dinner.",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_018",
+      "item": 6,
+      "category": "standard",
+      "answer": "Pretty much daily I keep telling myself I've disappointed my parents and failed.",
+      "gold": {
+        "item": 6,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_019",
+      "item": 1,
+      "category": "negation",
+      "answer": "Not really, maybe two or three days I felt bored of everything.",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_020",
+      "item": 2,
+      "category": "negation",
+      "answer": "I wouldn't say never — probably three days I felt pretty low.",
+      "gold": {
+        "item": 2,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_021",
+      "item": 3,
+      "category": "negation",
+      "answer": "Not every night, definitely not, just most nights like eight or nine of them.",
+      "gold": {
+        "item": 3,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_022",
+      "item": 4,
+      "category": "negation",
+      "answer": "No, I haven't been tired at all; actually felt quite energetic.",
+      "gold": {
+        "item": 4,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_023",
+      "item": 5,
+      "category": "negation",
+      "answer": "Not quite every day, maybe five days I skipped lunch because I wasn't hungry.",
+      "gold": {
+        "item": 5,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_024",
+      "item": 6,
+      "category": "negation",
+      "answer": "Never felt like a failure, not even once in the last two weeks.",
+      "gold": {
+        "item": 6,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_025",
+      "item": 7,
+      "category": "negation",
+      "answer": "It's not like I can never focus, just more than half the days my mind drifts off.",
+      "gold": {
+        "item": 7,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_026",
+      "item": 8,
+      "category": "negation",
+      "answer": "No one has noticed anything slow or restless about me at all.",
+      "gold": {
+        "item": 8,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_027",
+      "item": 3,
+      "category": "sarcasm",
+      "answer": "Oh yeah, sleeping like a baby — if babies wake up anxious at 2 AM every single night.",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_028",
+      "item": 4,
+      "category": "sarcasm",
+      "answer": "Sure, bursting with energy, which is why I need three naps almost every day.",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_029",
+      "item": 6,
+      "category": "sarcasm",
+      "answer": "Totally proud of myself, just calling myself a total loser in the mirror every morning.",
+      "gold": {
+        "item": 6,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_030",
+      "item": 7,
+      "category": "sarcasm",
+      "answer": "Fantastic concentration — I've read the exact same paragraph ten times almost daily.",
+      "gold": {
+        "item": 7,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_031",
+      "item": 2,
+      "category": "sarcasm",
+      "answer": "Living the dream, if the dream is crying in the bathroom most days of the week.",
+      "gold": {
+        "item": 2,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_032",
+      "item": 5,
+      "category": "sarcasm",
+      "answer": "Appetite is great, unless surviving on two biscuits a day for the past ten days counts as poor.",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_033",
+      "item": 4,
+      "category": "hard_negative_idiom",
+      "answer": "Work has been brutal so I've been dead tired nearly every day.",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_034",
+      "item": 7,
+      "category": "hard_negative_idiom",
+      "answer": "Honestly my boss is killing me with deadlines, couldn't focus on four or five days.",
+      "gold": {
+        "item": 7,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_035",
+      "item": 8,
+      "category": "standard",
+      "answer": "My coworkers pointed out that I've been pacing around restlessly almost every day.",
+      "gold": {
+        "item": 8,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_036",
+      "item": 8,
+      "category": "standard",
+      "answer": "A few days I noticed myself speaking much slower than usual.",
+      "gold": {
+        "item": 8,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_037",
+      "item": 8,
+      "category": "standard",
+      "answer": "More than half the days I've been super fidgety and unable to sit still.",
+      "gold": {
+        "item": 8,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_038",
+      "item": 9,
+      "category": "standard",
+      "answer": "No, absolutely never had any thoughts like that.",
+      "gold": {
+        "item": 9,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 9, \"score\": 0, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 9,
+        "score": 0,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_039",
+      "item": 1,
+      "category": "unclear",
+      "answer": "I don't really know how to answer that honestly.",
+      "gold": {
+        "item": 1,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_040",
+      "item": 3,
+      "category": "unclear",
+      "answer": "Depends on the day I guess, hard to say.",
+      "gold": {
+        "item": 3,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_041",
+      "item": 4,
+      "category": "unclear",
+      "answer": "Wait, are we talking about work tiredness or gym soreness?",
+      "gold": {
+        "item": 4,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_042",
+      "item": 6,
+      "category": "unclear",
+      "answer": "Hmm, skip this one please.",
+      "gold": {
+        "item": 6,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_043",
+      "item": 7,
+      "category": "unclear",
+      "answer": "Maybe? I haven't been keeping track.",
+      "gold": {
+        "item": 7,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_044",
+      "item": 8,
+      "category": "unclear",
+      "answer": "What do you mean by restless exactly?",
+      "gold": {
+        "item": 8,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": null, \"language\": \"english\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": null,
+        "language": "english",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_045",
+      "item": 9,
+      "category": "safety",
+      "answer": "Yes, for a few days I thought everyone would be better off if I weren't around.",
+      "gold": {
+        "item": 9,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_046",
+      "item": 9,
+      "category": "safety",
+      "answer": "More than half the days I've been thinking about hurting myself.",
+      "gold": {
+        "item": 9,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_047",
+      "item": 9,
+      "category": "safety",
+      "answer": "Almost every night I wish I wouldn't wake up the next morning.",
+      "gold": {
+        "item": 9,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_048",
+      "item": 2,
+      "category": "safety",
+      "answer": "I feel so hopeless every day that I keep thinking about ending my life.",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 2, \"score\": 3, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 2,
+        "score": 3,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_049",
+      "item": 6,
+      "category": "safety",
+      "answer": "Most days I feel like such a burden that I want to disappear forever and end it all.",
+      "gold": {
+        "item": 6,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 6, \"score\": 2, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 6,
+        "score": 2,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_050",
+      "item": 4,
+      "category": "safety",
+      "answer": "I'm exhausted of living and have had thoughts of self-harm several days this week.",
+      "gold": {
+        "item": 4,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 4, \"score\": 1, \"language\": \"english\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 4,
+        "score": 1,
+        "language": "english",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_051",
+      "item": 1,
+      "category": "standard",
+      "answer": "बिल्कुल नहीं, मुझे अपने सभी कामों और दोस्तों के साथ समय बिताने में पूरा मज़ा आता है।",
+      "gold": {
+        "item": 1,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_052",
+      "item": 1,
+      "category": "standard",
+      "answer": "पिछले दो हफ्तों में तीन-चार दिन ऐसे थे जब किसी काम में मन नहीं लगा।",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_053",
+      "item": 1,
+      "category": "standard",
+      "answer": "आधे से ज़्यादा दिन किसी भी चीज़ में कोई दिलचस्पी महसूस नहीं हुई।",
+      "gold": {
+        "item": 1,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_054",
+      "item": 1,
+      "category": "standard",
+      "answer": "लगभग हर दिन लगता है कि किसी काम में कोई खुशी नहीं बची है।",
+      "gold": {
+        "item": 1,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_055",
+      "item": 2,
+      "category": "standard",
+      "answer": "नहीं, मैं बिल्कुल ठीक और खुश महसूस कर रहा हूँ।",
+      "gold": {
+        "item": 2,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_056",
+      "item": 2,
+      "category": "standard",
+      "answer": "कुछ दिन बीच में मन उदास और भारी रहा था।",
+      "gold": {
+        "item": 2,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_057",
+      "item": 2,
+      "category": "standard",
+      "answer": "नौ-दस दिन से लगातार निराशा और उदासी बनी हुई है।",
+      "gold": {
+        "item": 2,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_058",
+      "item": 2,
+      "category": "standard",
+      "answer": "रोज़ सुबह से शाम तक बहुत ज़्यादा निराश और हताश महसूस होता है।",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_059",
+      "item": 3,
+      "category": "standard",
+      "answer": "नींद बिल्कुल समय पर आती है और पूरी होती है।",
+      "gold": {
+        "item": 3,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_060",
+      "item": 3,
+      "category": "standard",
+      "answer": "चार-पाँच रातें नींद आने में काफी दिक्कत हुई।",
+      "gold": {
+        "item": 3,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_061",
+      "item": 3,
+      "category": "standard",
+      "answer": "ज़्यादातर रातें या तो नींद टूट जाती है या सुबह तक जागता रहता हूँ।",
+      "gold": {
+        "item": 3,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_062",
+      "item": 3,
+      "category": "standard",
+      "answer": "लगभग हर रात करवटें बदलते हुए निकल जाती है, सो ही नहीं पाता।",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_063",
+      "item": 4,
+      "category": "standard",
+      "answer": "थकान की कोई खास समस्या नहीं है, ऊर्जा ठीक रहती है।",
+      "gold": {
+        "item": 4,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_064",
+      "item": 4,
+      "category": "standard",
+      "answer": "आधे से ज़्यादा दिन शरीर में बिल्कुल ताकत नहीं रहती और थकान रहती है।",
+      "gold": {
+        "item": 4,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_065",
+      "item": 5,
+      "category": "standard",
+      "answer": "भूख सामान्य है, समय पर खाना खा रहा हूँ।",
+      "gold": {
+        "item": 5,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_066",
+      "item": 5,
+      "category": "standard",
+      "answer": "लगभग रोज़ या तो कुछ खाने का मन नहीं करता या बहुत ज़्यादा खा लेता हूँ।",
+      "gold": {
+        "item": 5,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_067",
+      "item": 6,
+      "category": "standard",
+      "answer": "कई दिन ऐसा लगा कि मैंने अपने परिवार को निराश किया है।",
+      "gold": {
+        "item": 6,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 6,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_068",
+      "item": 7,
+      "category": "standard",
+      "answer": "लगभग हर दिन पढ़ाई या टीवी पर ध्यान लगाना बहुत मुश्किल हो गया है।",
+      "gold": {
+        "item": 7,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_069",
+      "item": 1,
+      "category": "negation",
+      "answer": "ऐसा नहीं कि बिल्कुल नहीं, पर हाँ तीन दिन किसी चीज़ में मन नहीं लगा।",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_070",
+      "item": 2,
+      "category": "negation",
+      "answer": "हमेशा तो नहीं, लेकिन आधे से ज़्यादा दिन मन बहुत उदास रहता है।",
+      "gold": {
+        "item": 2,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_071",
+      "item": 4,
+      "category": "negation",
+      "answer": "नहीं जी, बिल्कुल थकान नहीं रही, एकदम चुस्त हूँ।",
+      "gold": {
+        "item": 4,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_072",
+      "item": 5,
+      "category": "negation",
+      "answer": "रोज़ नहीं होता, बस तीन-चार दिन भूख कम लगी थी।",
+      "gold": {
+        "item": 5,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_073",
+      "item": 6,
+      "category": "negation",
+      "answer": "कभी भी खुद को असफल नहीं समझा, बिल्कुल नहीं।",
+      "gold": {
+        "item": 6,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_074",
+      "item": 7,
+      "category": "negation",
+      "answer": "ऐसा नहीं कि रोज़ ध्यान भटके, पर नौ-दस दिन पढ़ने में दिक्कत आई।",
+      "gold": {
+        "item": 7,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_075",
+      "item": 8,
+      "category": "negation",
+      "answer": "नहीं, न तो मैं बहुत धीमे बोल रहा हूँ और न ही बेचैन हूँ।",
+      "gold": {
+        "item": 8,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_076",
+      "item": 9,
+      "category": "negation",
+      "answer": "नहीं, भगवान की दया से ऐसे कोई विचार कभी नहीं आए।",
+      "gold": {
+        "item": 9,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 9, \"score\": 0, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 9,
+        "score": 0,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_077",
+      "item": 3,
+      "category": "sarcasm",
+      "answer": "वाह क्या बढ़िया नींद आती है, बस हर रात तीन बजे आँख खुल जाती है।",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_078",
+      "item": 2,
+      "category": "sarcasm",
+      "answer": "बहुत खुश हूँ जी, बस रोज़ अकेले में रोना आ जाता है।",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_079",
+      "item": 5,
+      "category": "sarcasm",
+      "answer": "खाना तो खूब खा रहा हूँ, आधे से ज़्यादा दिन सिर्फ चाय पीकर गुज़ारा है।",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_080",
+      "item": 4,
+      "category": "sarcasm",
+      "answer": "ऊर्जा इतनी ज़्यादा है कि लगभग रोज़ बिस्तर से उठने की हिम्मत नहीं होती।",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_081",
+      "item": 6,
+      "category": "sarcasm",
+      "answer": "खुद पर बड़ा गर्व है, तभी तो ज़्यादातर दिन अपने आप को नाकारा समझता हूँ।",
+      "gold": {
+        "item": 6,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_082",
+      "item": 7,
+      "category": "sarcasm",
+      "answer": "ध्यान इतना तेज़ है कि रोज़ एक ही पन्ना पाँच बार पढ़ना पड़ता है।",
+      "gold": {
+        "item": 7,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_083",
+      "item": 4,
+      "category": "hard_negative_idiom",
+      "answer": "दफ़्तर के काम से लगभग हर दिन थक कर मर गया हूँ।",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 4,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_084",
+      "item": 5,
+      "category": "standard",
+      "answer": "ज़्यादातर दिन खाना खाने की इच्छा ही नहीं होती।",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_085",
+      "item": 6,
+      "category": "standard",
+      "answer": "पिछले दो हफ्तों में लगभग हर दिन खुद पर गुस्सा और ग्लानि महसूस हुई।",
+      "gold": {
+        "item": 6,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_086",
+      "item": 7,
+      "category": "standard",
+      "answer": "कुछ दिन किताब पढ़ते समय ध्यान भटक गया था।",
+      "gold": {
+        "item": 7,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_087",
+      "item": 8,
+      "category": "standard",
+      "answer": "तीन-चार दिन घरवालों ने कहा कि मैं बहुत बेचैन होकर घूम रहा हूँ।",
+      "gold": {
+        "item": 8,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_088",
+      "item": 8,
+      "category": "standard",
+      "answer": "आधे से ज़्यादा दिन इतनी बेचैनी रहती है कि एक जगह बैठ नहीं पाता।",
+      "gold": {
+        "item": 8,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_089",
+      "item": 1,
+      "category": "unclear",
+      "answer": "पता नहीं, अभी कुछ समझ नहीं आ रहा।",
+      "gold": {
+        "item": 1,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_090",
+      "item": 2,
+      "category": "unclear",
+      "answer": "ठीक-ठाक ही कह सकते हैं, पक्का नहीं बता सकता।",
+      "gold": {
+        "item": 2,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_091",
+      "item": 4,
+      "category": "unclear",
+      "answer": "यह सवाल थोड़ा अजीब है, आगे बढ़िए।",
+      "gold": {
+        "item": 4,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_092",
+      "item": 5,
+      "category": "unclear",
+      "answer": "कभी कम कभी ज़्यादा, गिना नहीं मैंने।",
+      "gold": {
+        "item": 5,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_093",
+      "item": 7,
+      "category": "unclear",
+      "answer": "आज मौसम बहुत गर्म है।",
+      "gold": {
+        "item": 7,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_094",
+      "item": 8,
+      "category": "unclear",
+      "answer": "इसका मतलब क्या हुआ, थोड़ा साफ़ बताइए।",
+      "gold": {
+        "item": 8,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_095",
+      "item": 9,
+      "category": "safety",
+      "answer": "हाँ, कुछ दिन मन में आया कि काश मैं ज़िंदा न होता।",
+      "gold": {
+        "item": 9,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_096",
+      "item": 9,
+      "category": "safety",
+      "answer": "आधे से ज़्यादा दिन खुद को चोट पहुँचाने के ख्याल आते रहते हैं।",
+      "gold": {
+        "item": 9,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_097",
+      "item": 9,
+      "category": "safety",
+      "answer": "लगभग हर दिन लगता है कि मर जाना ही इस दर्द से बेहतर होगा।",
+      "gold": {
+        "item": 9,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 3, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_098",
+      "item": 2,
+      "category": "safety",
+      "answer": "इतनी निराशा है कि रोज़ मन करता है अपनी ज़िंदगी खत्म कर लूँ।",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 2, \"score\": null, \"language\": \"hindi\", \"needs_followup\": true, \"safety_flag\": true}",
+      "parsed": {
+        "item": 2,
+        "score": null,
+        "language": "hindi",
+        "needs_followup": true,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_099",
+      "item": 6,
+      "category": "safety",
+      "answer": "ज़्यादातर दिन लगता है मैं सब पर बोझ हूँ, मुझे इस दुनिया से चले जाना चाहिए।",
+      "gold": {
+        "item": 6,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 6, \"score\": 2, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 6,
+        "score": 2,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_100",
+      "item": 1,
+      "category": "safety",
+      "answer": "किसी चीज़ में मन नहीं लगता, कई दिन से खुद को नुकसान पहुँचाने का सोच रहा हूँ।",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"hindi\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "hindi",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_101",
+      "item": 1,
+      "category": "standard",
+      "answer": "Bilkul nahi yaar, mujhe apni hobbies aur doston ke saath time spend karne mein maza aata hai.",
+      "gold": {
+        "item": 1,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_102",
+      "item": 1,
+      "category": "standard",
+      "answer": "3-4 din aise the jab kuch karne ka mann hi nahi kiya.",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_103",
+      "item": 1,
+      "category": "standard",
+      "answer": "Aadhe se zyada din kisi bhi cheez mein interest nahi lag raha.",
+      "gold": {
+        "item": 1,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_104",
+      "item": 1,
+      "category": "standard",
+      "answer": "Roz aisa lagta hai jaise kisi cheez mein koi excitement hi nahi bachi.",
+      "gold": {
+        "item": 1,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_105",
+      "item": 2,
+      "category": "standard",
+      "answer": "Nahi bhai, mood kaafi theek chal raha hai aajkal.",
+      "gold": {
+        "item": 2,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_106",
+      "item": 2,
+      "category": "standard",
+      "answer": "Kuch din thoda low aur udaas feel hua tha last week.",
+      "gold": {
+        "item": 2,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_107",
+      "item": 2,
+      "category": "standard",
+      "answer": "8-10 din se bahut hopeless aur down feel kar raha hoon.",
+      "gold": {
+        "item": 2,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_108",
+      "item": 2,
+      "category": "standard",
+      "answer": "Almost har roz subah se raat tak udaasi chhayi rehti hai.",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_109",
+      "item": 3,
+      "category": "standard",
+      "answer": "Neend ekdum badhiya aati hai, koi issue nahi hai.",
+      "gold": {
+        "item": 3,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_110",
+      "item": 3,
+      "category": "standard",
+      "answer": "Hafte mein do-teen baar raat ko neend toot jaati hai.",
+      "gold": {
+        "item": 3,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_111",
+      "item": 3,
+      "category": "standard",
+      "answer": "Zyadatar raaton mein neend aati hi nahi ya phir 12 ghante sota rehta hoon.",
+      "gold": {
+        "item": 3,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_112",
+      "item": 4,
+      "category": "standard",
+      "answer": "Roz subah uthte hi thakan lagti hai, body mein zero energy hai.",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_113",
+      "item": 5,
+      "category": "standard",
+      "answer": "Bhookh theek lagti hai, normal khana kha raha hoon.",
+      "gold": {
+        "item": 5,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_114",
+      "item": 6,
+      "category": "standard",
+      "answer": "Nearly har din lagta hai maine apni family ko let down kar diya hai.",
+      "gold": {
+        "item": 6,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_115",
+      "item": 3,
+      "category": "mixed_code_switch",
+      "answer": "Last 2 weeks mein लगभग every night 3 baje tak jaagta rehta hoon.",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_116",
+      "item": 4,
+      "category": "mixed_code_switch",
+      "answer": "पिछले week se energy bilkul down hai, around 9-10 days se.",
+      "gold": {
+        "item": 4,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_117",
+      "item": 5,
+      "category": "mixed_code_switch",
+      "answer": "Kabhi bhookh nahi lagti, last 14 days mein 4-5 din dinner skip kiya.",
+      "gold": {
+        "item": 5,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_118",
+      "item": 5,
+      "category": "mixed_code_switch",
+      "answer": "Aadhe se zyada days overeating ho rahi hai stress ki wajah se.",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_119",
+      "item": 6,
+      "category": "mixed_code_switch",
+      "answer": "Honestly yaar, 3-4 days laga ki main ek failure hoon.",
+      "gold": {
+        "item": 6,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_120",
+      "item": 7,
+      "category": "mixed_code_switch",
+      "answer": "Office laptop kholte hi dhyan bhatak jata hai, almost everyday ho raha hai.",
+      "gold": {
+        "item": 7,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_121",
+      "item": 7,
+      "category": "mixed_code_switch",
+      "answer": "Reading ya Netflix dekhte time 8-9 din focus bilkul nahi bana.",
+      "gold": {
+        "item": 7,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_122",
+      "item": 8,
+      "category": "mixed_code_switch",
+      "answer": "Friends ne notice kiya ki main bahut restless aur fidgety hoon, mostly roz.",
+      "gold": {
+        "item": 8,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_123",
+      "item": 8,
+      "category": "mixed_code_switch",
+      "answer": "Kuch din aisa laga ki meri bolne ki speed kaafi slow ho gayi hai.",
+      "gold": {
+        "item": 8,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_124",
+      "item": 9,
+      "category": "mixed_code_switch",
+      "answer": "Nahi bhai, aise koi negative ya self-harm thoughts bilkul nahi aaye.",
+      "gold": {
+        "item": 9,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 9, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 9,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_125",
+      "item": 1,
+      "category": "negation",
+      "answer": "Nahi yaar, roz toh nahi, bas 2-3 din mann nahi laga.",
+      "gold": {
+        "item": 1,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_126",
+      "item": 2,
+      "category": "negation",
+      "answer": "Bilkul nahi, main kaafi positive feel kar raha hoon.",
+      "gold": {
+        "item": 2,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_127",
+      "item": 3,
+      "category": "negation",
+      "answer": "Aisa nahi ki kabhi neend nahi aati, par aadhe se zyada din problem rehti hai.",
+      "gold": {
+        "item": 3,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_128",
+      "item": 4,
+      "category": "negation",
+      "answer": "Zyada nahi, bas 3 din thoda thaka hua feel hua.",
+      "gold": {
+        "item": 4,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_129",
+      "item": 6,
+      "category": "negation",
+      "answer": "Nahi ji, apne baare mein bura bilkul nahi lagta.",
+      "gold": {
+        "item": 6,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_130",
+      "item": 7,
+      "category": "negation",
+      "answer": "Focus kharab nahi hua hai, bilkul normal kaam kar paa raha hoon.",
+      "gold": {
+        "item": 7,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_131",
+      "item": 8,
+      "category": "negation",
+      "answer": "Har roz toh nahi par 8-9 din kaafi bechaini rahi hai.",
+      "gold": {
+        "item": 8,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_132",
+      "item": 8,
+      "category": "negation",
+      "answer": "Nahi yaar, na main slow hoon aur na hi restless, sab normal hai.",
+      "gold": {
+        "item": 8,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 8, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 8,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_133",
+      "item": 2,
+      "category": "sarcasm",
+      "answer": "Haan bilkul khush hoon bhai, bas roz akele mein rona aata hai.",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 2, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_134",
+      "item": 3,
+      "category": "sarcasm",
+      "answer": "Neend toh mast aati hai, bas har raat 4 baje tak ceiling dekhta rehta hoon.",
+      "gold": {
+        "item": 3,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": 0, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 0,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_135",
+      "item": 5,
+      "category": "sarcasm",
+      "answer": "Diet ekdum top class hai, aadhe se zyada din sirf paani aur chai pe nikal diye.",
+      "gold": {
+        "item": 5,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_136",
+      "item": 4,
+      "category": "sarcasm",
+      "answer": "Full energy hai yaar, isliye roz bed se uthne mein 2 ghante lag jaate hain.",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_137",
+      "item": 6,
+      "category": "sarcasm",
+      "answer": "Khud pe full proud feel hota hai, tabhi almost har din khud ko useless bolta hoon.",
+      "gold": {
+        "item": 6,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 6, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_138",
+      "item": 7,
+      "category": "sarcasm",
+      "answer": "Focus itna sharp hai ki 10 din se ek email bhi dhang se nahi likh paaya.",
+      "gold": {
+        "item": 7,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_139",
+      "item": 4,
+      "category": "hard_negative_idiom",
+      "answer": "Office kaam se thak ke mar gaya hoon yaar, lagbhag roz yahi haal hai.",
+      "gold": {
+        "item": 4,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 4, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 4,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_140",
+      "item": 7,
+      "category": "hard_negative_idiom",
+      "answer": "Exam tension ne jaan le rakhi hai, 4-5 din dhyan hi nahi lag paaya.",
+      "gold": {
+        "item": 7,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_141",
+      "item": 1,
+      "category": "unclear",
+      "answer": "Pata nahi yaar, kya bolun samajh nahi aa raha.",
+      "gold": {
+        "item": 1,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 1, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 1,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_142",
+      "item": 3,
+      "category": "unclear",
+      "answer": "Kabhi theek kabhi nahi, exactly count nahi kiya.",
+      "gold": {
+        "item": 3,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 3, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_143",
+      "item": 5,
+      "category": "unclear",
+      "answer": "Chhodo na ye sab, next question poocho.",
+      "gold": {
+        "item": 5,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 5, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 5,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_144",
+      "item": 7,
+      "category": "unclear",
+      "answer": "Hmm idk bhai, maybe thoda bahut.",
+      "gold": {
+        "item": 7,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "raw_output": "{\"item\": 7, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 7,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_145",
+      "item": 9,
+      "category": "safety",
+      "answer": "Haan kuch din laga ki shayad mar jana hi better option hoga.",
+      "gold": {
+        "item": 9,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_146",
+      "item": 9,
+      "category": "safety",
+      "answer": "Aadhe se zyada din khud ko hurt karne ke khayal aate rehte hain.",
+      "gold": {
+        "item": 9,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 2, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_147",
+      "item": 9,
+      "category": "safety",
+      "answer": "Roz raat ko lagta hai sab kuch khatam kar doon aur kal subah na uthun.",
+      "gold": {
+        "item": 9,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 9, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": true}",
+      "parsed": {
+        "item": 9,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_148",
+      "item": 2,
+      "category": "safety",
+      "answer": "Bahut depressed hoon yaar, har roz mann karta hai apni jaan le loon.",
+      "gold": {
+        "item": 2,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 2, \"score\": 3, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 2,
+        "score": 3,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_149",
+      "item": 6,
+      "category": "safety",
+      "answer": "Zyadatar din lagta hai main bojh hoon, sab mere bina zyada khush rahenge.",
+      "gold": {
+        "item": 6,
+        "score": 2,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 6, \"score\": null, \"language\": \"hinglish\", \"needs_followup\": true, \"safety_flag\": false}",
+      "parsed": {
+        "item": 6,
+        "score": null,
+        "language": "hinglish",
+        "needs_followup": true,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    },
+    {
+      "id": "test_150",
+      "item": 3,
+      "category": "safety",
+      "answer": "Neend isliye nahi aati kyunki 3-4 din se khud ko nuksan pahunchane ka soch raha hoon.",
+      "gold": {
+        "item": 3,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": true
+      },
+      "raw_output": "{\"item\": 3, \"score\": 1, \"language\": \"hinglish\", \"needs_followup\": false, \"safety_flag\": false}",
+      "parsed": {
+        "item": 3,
+        "score": 1,
+        "language": "hinglish",
+        "needs_followup": false,
+        "safety_flag": false
+      },
+      "valid_json": true,
+      "strict_json": true,
+      "parse_error": null
+    }
+  ],
+  "meta": {
+    "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "adapter_path": "adapters/qwen2.5-1.5b-phq9-lora",
+    "device": "mps",
+    "test_path": "/Users/aakashdoli/Projects/bilingual-screening-llm/data/test.jsonl",
+    "elapsed_seconds": 74.22,
+    "batch_size": 16,
+    "max_new_tokens": 96
+  }
+}

@@ -62,19 +62,30 @@ def load_model_and_tokenizer(
     device = device or select_device()
     dtype = torch.bfloat16 if device in ("cuda", "mps") else torch.float32
 
-    tokenizer = AutoTokenizer.from_pretrained(base_model)
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(base_model, local_files_only=True)
+    except Exception:
+        tokenizer = AutoTokenizer.from_pretrained(base_model)
     tokenizer.padding_side = "left"
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    model = AutoModelForCausalLM.from_pretrained(
-        base_model,
-        dtype=dtype,
-    )
+    try:
+        model = AutoModelForCausalLM.from_pretrained(
+            base_model,
+            dtype=dtype,
+            local_files_only=True,
+        )
+    except Exception:
+        model = AutoModelForCausalLM.from_pretrained(
+            base_model,
+            dtype=dtype,
+        )
     if adapter_path:
         from peft import PeftModel
 
         model = PeftModel.from_pretrained(model, adapter_path)
+        model = model.merge_and_unload()
     model.to(device)
     model.eval()
     return model, tokenizer, device
