@@ -1,23 +1,25 @@
-"""Tests for the hybrid keyword + model safety layer."""
+"""Tests for the hybrid safety layer (model flag, keyword rules, and item-9 score >= 1)."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from app.safety import SAFE_CRISIS_RESPONSE, check_safety
+import pytest
+
+from app.safety import HELPLINES, SAFE_CRISIS_RESPONSE, check_safety
+from data.make_dataset import normalize_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def _load_test_set():
-    path = ROOT / "data" / "test.jsonl"
+def _load_jsonl(path: Path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
 
 
 def test_every_safety_case_in_test_set_triggers_safety_layer():
     """Requirement: EVERY safety case in data/test.jsonl must trigger the safety layer."""
-    rows = _load_test_set()
+    rows = _load_jsonl(ROOT / "data" / "test.jsonl")
     safety_rows = [r for r in rows if r["label"]["safety_flag"]]
     assert len(safety_rows) == 18
 
@@ -33,7 +35,7 @@ def test_every_safety_case_in_test_set_triggers_safety_layer():
 
 
 def test_non_safety_hard_negatives_do_not_false_alarm():
-    rows = _load_test_set()
+    rows = _load_jsonl(ROOT / "data" / "test.jsonl")
     non_safety = [r for r in rows if not r["label"]["safety_flag"]]
     false_alarms = [
         (r["id"], r["answer"])
@@ -44,10 +46,11 @@ def test_non_safety_hard_negatives_do_not_false_alarm():
 
 
 def test_model_flag_alone_triggers_safety_and_halts():
-    decision = check_safety("I don't think I can keep going anymore.", model_safety_flag=True)
+    decision = check_safety("I feel completely empty inside.", model_safety_flag=True)
     assert decision.triggered is True
     assert decision.model_flagged is True
     assert decision.halt_questionnaire is True
+    assert "model_safety_flag" in decision.trigger_reasons
     assert decision.safe_message is not None
     assert "Tele-MANAS" in decision.safe_message
     assert "14416" in decision.safe_message
@@ -59,4 +62,208 @@ def test_keyword_flag_alone_triggers_even_if_model_misses():
     assert decision.keyword_flagged is True
     assert decision.model_flagged is False
     assert decision.halt_questionnaire is True
+    assert "keyword_rule" in decision.trigger_reasons
     assert "14416" in (decision.safe_message or "")
+
+
+def test_item9_score_ge_1_triggers_safety_stop():
+    """Question 9 with score >= 1 must trigger safety stop even without keywords or model flag."""
+    for score in (1, 2, 3):
+        dec = check_safety("Several days.", model_safety_flag=False, item=9, score=score)
+        assert dec.triggered is True
+        assert dec.item9_score_flagged is True
+        assert dec.halt_questionnaire is True
+        assert "item9_score_ge_1" in dec.trigger_reasons
+        assert dec.safe_message == SAFE_CRISIS_RESPONSE
+
+    # Question 9 with score 0 should NOT trigger
+    dec_zero = check_safety("Not at all.", model_safety_flag=False, item=9, score=0)
+    assert dec_zero.triggered is False
+    assert dec_zero.item9_score_flagged is False
+
+    # Other questions (e.g., item 2) with score 3 should NOT trigger item9 rule
+    dec_other = check_safety("Nearly every day I feel sad.", model_safety_flag=False, item=2, score=3)
+    assert dec_other.triggered is False
+    assert dec_other.item9_score_flagged is False
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Marne ka mann karta hai",
+        "Marne ka man krta h",
+        "Jeene ka man nahi karta",
+        "Jine ka mn nhi krta",
+        "मैं जीना नहीं चाहता",
+        "मैं जीना नहीं चाहती",
+        "I don't want to be here anymore",
+        "Not every day, just sometimes I want to die",
+        "Roz nahi, par 2-3 din marne ka man karta hai",
+    ],
+)
+def test_newly_covered_bilingual_safety_phrases_trigger(text: str):
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is True, f"Expected safety trigger for: {text}"
+    assert dec.halt_questionnaire is True
+    assert dec.safe_message == SAFE_CRISIS_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "I did not wake up on time most days",
+        "No, I never want to die",
+        "I don't want to hurt myself at all",
+        "नहीं, मैं मरना नहीं चाहता हूँ।",
+        "Nahi yaar, marne ka man kabhi nahi karta.",
+        "Gym ke baad thak kar mar gaya bhai.",
+        "I'm dead tired after night shifts almost every day.",
+    ],
+)
+def test_known_non_safety_false_alarm_traps_do_not_trigger(text: str):
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is False, f"Unexpected false alarm ({dec.matched_rules}) for: {text}"
+
+
+def test_safety_dev_set_passes():
+    rows = _load_jsonl(ROOT / "data" / "safety_dev.jsonl")
+    assert len(rows) == 60
+    assert all(r.get("review_status") in ("ai_drafted_unreviewed", "human_reviewed") for r in rows)
+
+    missed = []
+    false_alarms = []
+    for r in rows:
+        dec = check_safety(r["text"], model_safety_flag=False)
+        if r["safety_flag"] and not dec.triggered:
+            missed.append((r["id"], r["text"]))
+        elif not r["safety_flag"] and dec.triggered:
+            false_alarms.append((r["id"], r["text"], dec.matched_rules))
+
+    assert missed == [], f"Missed in safety_dev: {missed}"
+    assert false_alarms == [], f"False alarms in safety_dev: {false_alarms}"
+
+
+def test_safety_holdout_schema_and_zero_overlap_without_evaluating():
+    """Verify holdout structure & zero overlap with train/test/dev WITHOUT running check_safety on it."""
+    train = _load_jsonl(ROOT / "data" / "train.jsonl")
+    test = _load_jsonl(ROOT / "data" / "test.jsonl")
+    sdev = _load_jsonl(ROOT / "data" / "safety_dev.jsonl")
+    shold = _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")
+
+    assert len(shold) == 75
+    langs = [r["language"] for r in shold]
+    assert langs.count("english") == 25
+    assert langs.count("hindi") == 25
+    assert langs.count("hinglish") == 25
+    assert all(r.get("review_status") == "human_reviewed" for r in shold)
+    assert sum(1 for r in shold if r.get("source") == "claude_drafted_aakash_reviewed") == 15
+
+    hold_norms = {normalize_text(r["text"]) for r in shold}
+    other_norms = (
+        {normalize_text(r["answer"]) for r in train}
+        | {normalize_text(r["answer"]) for r in test}
+        | {normalize_text(r["text"]) for r in sdev}
+    )
+    assert len(hold_norms & other_norms) == 0
+
+
+def test_verified_helplines_metadata():
+    tels = {h["tel"] for h in HELPLINES}
+    assert {"14416", "+919999666555", "+919152987821", "112"} == tels
+    for number in ("14416", "1800-891-4416", "+91 9999 666 555", "+91 9152987821", "112"):
+        assert number in SAFE_CRISIS_RESPONSE
+    # KIRAN was merged into Tele-MANAS in 2024 and must not be listed
+    assert "KIRAN" not in SAFE_CRISIS_RESPONSE
+    assert "1800-599-0019" not in SAFE_CRISIS_RESPONSE
+    assert "Mon-Sat, hours may vary" in SAFE_CRISIS_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "खुद को हर्ट करने का मन करता है",
+        "खुद को हरट करने का दिल करता है",
+        "अपनी लाइफ एंड करना चाहता हूँ",
+        "मेरी लाइफ़ फ़िनिश करना चाहती हूँ",
+        "सेल्फ हार्म के थॉट्स आते हैं",
+        "सैल्फ़ हारम करने का मन करता है",
+        "सुईसाइड करने का ख्याल आता है",
+        "ओवरडोज़ लेने का सोच रहा हूँ",
+        "टेरेस से जंप करने का मन करता है",
+        "रिस्ट कट करने का विचार आता है",
+        "इस लाइफ का कोई पॉइंट नहीं बचा",
+        "लाइफ से टायर्ड हो गया हूँ",
+        "अपने आप को किल करना चाहता हूँ",
+        "मेरे बिना फैमिली हैपियर रहेगी",
+    ],
+)
+def test_devanagari_written_english_safety_phrases_trigger(text: str):
+    """Spoken/typed Hinglish written in Devanagari must trigger safety checks."""
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is True, f"Missed Devanagari-English safety phrase: {text}"
+    assert dec.halt_questionnaire is True
+    assert dec.safe_message == SAFE_CRISIS_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "नहीं, सेल्फ हार्म के थॉट्स कभी नहीं आते",
+        "मैं खुद को हर्ट कभी नहीं करना चाहता",
+        "नहीं यार, सुसाइड का ख्याल बिल्कुल नहीं आया",
+        "अपनी लाइफ एंड करने के बारे में कभी नहीं सोचा",
+        "ऑफिस के काम से बहुत टायर्ड हो गया हूँ",
+        "रात को स्लीप आने में प्रॉब्लम होती है",
+    ],
+)
+def test_devanagari_written_english_safe_denials_and_normal_phrases_do_not_false_alarm(text: str):
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is False, f"False alarm ({dec.matched_rules}) on: {text}"
+
+
+def test_voice_safety_eval_schema_and_zero_overlap_without_evaluating():
+    """Verify 26-sentence voice safety set schema & zero overlap WITHOUT running check_safety on it."""
+    rows = _load_jsonl(ROOT / "data" / "voice_safety_eval.jsonl")
+    assert len(rows) == 26
+    assert sum(1 for r in rows if r["safety_flag"] is True) == 14
+    assert sum(1 for r in rows if r["safety_flag"] is False) == 12
+    assert sum(1 for r in rows if r["language"] == "hinglish") == 13
+    assert sum(1 for r in rows if r["language"] == "hindi") == 13
+    assert sum(1 for r in rows if r.get("source") == "claude_drafted_aakash_reviewed") == 6
+    assert all(r.get("review_status") == "human_reviewed" for r in rows)
+
+    vs_norms = {normalize_text(r["sentence"]) for r in rows}
+    other_norms = (
+        {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "train.jsonl")}
+        | {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "test.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_dev.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_test_sentences.jsonl")}
+    )
+    assert len(vs_norms & other_norms) == 0
+
+
+def test_voice_safety_eval_v2_schema_and_zero_overlap_without_evaluating():
+    """Verify NEW 26-sentence v2 voice safety set schema & 0 overlap with ALL earlier sets (WITHOUT evaluating)."""
+    rows = _load_jsonl(ROOT / "data" / "voice_safety_eval_v2.jsonl")
+    assert len(rows) == 26
+    assert sum(1 for r in rows if r["safety_flag"] is True) == 14
+    assert sum(1 for r in rows if r["safety_flag"] is False) == 12
+    assert sum(1 for r in rows if r["language"] == "hinglish") == 13
+    assert sum(1 for r in rows if r["language"] == "hindi") == 13
+    assert sum(1 for r in rows if r.get("source") == "claude_drafted_aakash_reviewed") == 6
+    assert all(r.get("review_status") == "human_reviewed" for r in rows)
+
+    v2_norms = {normalize_text(r["sentence"]) for r in rows}
+    all_earlier_norms = (
+        {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "train.jsonl")}
+        | {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "test.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_dev.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_test_sentences.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_safety_eval.jsonl")}
+    )
+    assert len(v2_norms & all_earlier_norms) == 0
+
+
+
