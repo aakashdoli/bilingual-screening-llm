@@ -3,6 +3,7 @@ import type {
   ScreeningLanguage,
   SessionResponse,
   SubmitAnswerResponse,
+  TranscribeResponse,
 } from "./types";
 
 const API_BASE =
@@ -146,4 +147,55 @@ export function deleteSessionAnswers(
     reviewer_alert_preserved: boolean;
     session_id: string;
   }>(`/sessions/${encodeURIComponent(sessionId)}/answers`, { method: "DELETE" });
+}
+
+export async function transcribeAudio(
+  audioBlob: Blob,
+  opts: {
+    filename: string;
+    language?: ScreeningLanguage;
+    sessionId?: string | null;
+    questionNumber?: number | null;
+  }
+): Promise<TranscribeResponse> {
+  const form = new FormData();
+  form.append("audio", audioBlob, opts.filename);
+  // For Hinglish, omit explicit language so Whisper auto-detects mixed Hindi-English speech
+  if (opts.language === "english" || opts.language === "hindi") {
+    form.append("language", opts.language);
+  }
+  if (opts.sessionId) {
+    form.append("session_id", opts.sessionId);
+  }
+  if (typeof opts.questionNumber === "number") {
+    form.append("question_number", String(opts.questionNumber));
+  }
+
+  let resp: Response;
+  try {
+    resp = await fetch(`${API_BASE}/transcribe`, {
+      method: "POST",
+      body: form,
+    });
+  } catch {
+    throw new ApiError("Could not reach the server to transcribe voice.", {
+      isNetworkError: true,
+    });
+  }
+
+  let data: Record<string, unknown> | null = null;
+  try {
+    data = (await resp.json()) as Record<string, unknown>;
+  } catch {
+    data = null;
+  }
+
+  if (!resp.ok) {
+    throw new ApiError(`Voice transcription failed (${resp.status}).`, {
+      status: resp.status,
+      isNetworkError: resp.status >= 500,
+    });
+  }
+
+  return data as unknown as TranscribeResponse;
 }

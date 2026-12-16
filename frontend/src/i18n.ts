@@ -20,9 +20,16 @@ export interface UIStrings {
   progressText: (item: number, total: number) => string;
   progressAria: (item: number, total: number) => string;
   exitWithoutFinishing: string;
-  replayComingSoon: string;
-  micComingSoonLabel: string;
-  comingSoonBadge: string;
+  replayQuestion: string;
+  stopSpeaking: string;
+  ttsUnsupportedNotice: string;
+  missingHindiVoiceNotice: string;
+  recordVoiceBtn: string;
+  stopRecordingBtn: string;
+  recordingStatus: (elapsed: string, max: string) => string;
+  recordingMaxReachedNotice: string;
+  transcribingStatus: string;
+  transcriptReadyHint: string;
   followupPrefix: string;
   followupFallback: string;
   unansweredMovedNotice: string;
@@ -67,6 +74,11 @@ export interface UIStrings {
   errModelRetry: string;
   errDeleteFailed: string;
   errReconnectFailed: string;
+  errMicPermissionDenied: string;
+  errMicUnsupported: string;
+  errEmptyRecording: string;
+  errEmptyOrRepeatedTranscript: string;
+  errTranscribeFailed: string;
 
   footerPrefix: string;
   footerOr: string;
@@ -96,9 +108,17 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     progressText: (item, total) => `${item} of ${total}`,
     progressAria: (item, total) => `Question ${item} of ${total}`,
     exitWithoutFinishing: "Exit without finishing",
-    replayComingSoon: "Replay question (voice coming soon)",
-    micComingSoonLabel: "Record voice answer",
-    comingSoonBadge: "coming soon",
+    replayQuestion: "Replay question",
+    stopSpeaking: "Stop speaking",
+    ttsUnsupportedNotice: "Voice readout is not available in this browser, so questions are shown as text.",
+    missingHindiVoiceNotice:
+      "No Hindi voice is installed on this device, so questions are shown as text only.",
+    recordVoiceBtn: "Tap to speak your answer",
+    stopRecordingBtn: "Stop recording",
+    recordingStatus: (elapsed, max) => `Recording... ${elapsed} / ${max}`,
+    recordingMaxReachedNotice: "Reached the 60-second recording limit. Processing your voice...",
+    transcribingStatus: "Processing your voice...",
+    transcriptReadyHint: "Check your transcript below — you can edit anything before clicking Send.",
     followupPrefix: "Quick clarification:",
     followupFallback: "Could you clarify roughly how often this happened over the last 2 weeks?",
     unansweredMovedNotice:
@@ -153,6 +173,15 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     errModelRetry: "We could not read that response clearly. Please try sending your answer again.",
     errDeleteFailed: "We could not delete your answers right now. Please try again.",
     errReconnectFailed: "We could not reconnect to your previous session. Please try again.",
+    errMicPermissionDenied:
+      "Microphone permission was denied. Please allow microphone access in your browser, or type your answer below.",
+    errMicUnsupported: "Voice recording is not supported in this browser. Please type your answer below.",
+    errEmptyRecording:
+      "We did not hear any audio. Please try recording again or type your answer below.",
+    errEmptyOrRepeatedTranscript:
+      "We could not clearly catch what you said. Please try recording again or type your answer below.",
+    errTranscribeFailed:
+      "We could not process your voice recording right now. Please try again or type your answer below.",
 
     footerPrefix: "Research demo only — NOT a clinical diagnosis tool. In an emergency in India, call",
     footerOr: "or",
@@ -181,9 +210,17 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     progressText: (item, total) => `${total} में से ${item}`,
     progressAria: (item, total) => `सवाल ${total} में से ${item}`,
     exitWithoutFinishing: "पूरा किए बिना बाहर निकलें",
-    replayComingSoon: "सवाल फिर से सुनें (आवाज़ जल्द आ रही है)",
-    micComingSoonLabel: "बोलकर जवाब रिकॉर्ड करें",
-    comingSoonBadge: "जल्द आ रहा है",
+    replayQuestion: "सवाल फिर से सुनें",
+    stopSpeaking: "बोलना रोकें",
+    ttsUnsupportedNotice: "इस ब्राउज़र में आवाज़ पढ़कर सुनाने की सुविधा उपलब्ध नहीं है, इसलिए सवाल केवल टेक्स्ट में दिखाए जा रहे हैं।",
+    missingHindiVoiceNotice:
+      "इस डिवाइस पर हिंदी आवाज़ उपलब्ध नहीं है, इसलिए सवाल केवल टेक्स्ट में दिखाए जा रहे हैं।",
+    recordVoiceBtn: "बोलकर जवाब देने के लिए टैप करें",
+    stopRecordingBtn: "रिकॉर्डिंग रोकें",
+    recordingStatus: (elapsed, max) => `रिकॉर्ड हो रहा है... ${elapsed} / ${max}`,
+    recordingMaxReachedNotice: "60 सेकंड की रिकॉर्डिंग सीमा पूरी हो गई। आपकी आवाज़ समझी जा रही है...",
+    transcribingStatus: "आपकी आवाज़ समझी जा रही है...",
+    transcriptReadyHint: "नीचे लिखा हुआ टेक्स्ट जाँच लें — भेजने से पहले आप इसमें कोई भी बदलाव कर सकते हैं।",
     followupPrefix: "थोड़ा और स्पष्ट करें:",
     followupFallback: "क्या आप थोड़ा साफ़ बता सकते हैं कि पिछले 2 हफ्तों में यह लगभग कितनी बार हुआ?",
     unansweredMovedNotice:
@@ -238,6 +275,15 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     errModelRetry: "हम उस जवाब को ठीक से समझ नहीं सके। कृपया अपना जवाब फिर से भेजने का प्रयास करें।",
     errDeleteFailed: "अभी आपके जवाब हटाए नहीं जा सके। कृपया फिर से प्रयास करें।",
     errReconnectFailed: "हम आपके पिछले सत्र से दोबारा जुड़ नहीं सके। कृपया फिर से प्रयास करें।",
+    errMicPermissionDenied:
+      "माइक्रोफ़ोन की अनुमति नहीं मिली। कृपया ब्राउज़र में माइक्रोफ़ोन की अनुमति दें, या नीचे अपना जवाब टाइप करें।",
+    errMicUnsupported: "इस ब्राउज़र में आवाज़ रिकॉर्डिंग समर्थित नहीं है। कृपया नीचे अपना जवाब टाइप करें।",
+    errEmptyRecording:
+      "कोई आवाज़ सुनाई नहीं दी। कृपया फिर से रिकॉर्ड करें या नीचे अपना जवाब टाइप करें।",
+    errEmptyOrRepeatedTranscript:
+      "आपकी बात साफ़ समझ नहीं आई। कृपया फिर से रिकॉर्ड करें या नीचे अपना जवाब टाइप करें।",
+    errTranscribeFailed:
+      "अभी आपकी आवाज़ रिकॉर्डिंग प्रोसेस नहीं हो सकी। कृपया फिर से प्रयास करें या नीचे अपना जवाब टाइप करें।",
 
     footerPrefix:
       "केवल शोध डेमो — यह कोई चिकित्सीय निदान उपकरण नहीं है। भारत में आपात स्थिति में कॉल करें:",
@@ -268,9 +314,18 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     progressText: (item, total) => `${total} mein se ${item}`,
     progressAria: (item, total) => `Sawal ${total} mein se ${item}`,
     exitWithoutFinishing: "Poora kiye bina bahar niklein",
-    replayComingSoon: "Sawal phir se sunein (voice jald aa rahi hai)",
-    micComingSoonLabel: "Bolkar jawab record karein",
-    comingSoonBadge: "jald aa raha hai",
+    replayQuestion: "Sawal phir se sunein",
+    stopSpeaking: "Bolna rokein",
+    ttsUnsupportedNotice:
+      "Is browser mein voice readout available nahi hai, isliye sawal sirf text mein dikhaye ja rahe hain.",
+    missingHindiVoiceNotice:
+      "Is device par Hindi voice installed nahi hai, isliye sawal sirf text mein dikhaye ja rahe hain.",
+    recordVoiceBtn: "Bolkar jawab dene ke liye tap karein",
+    stopRecordingBtn: "Recording rokein",
+    recordingStatus: (elapsed, max) => `Record ho raha hai... ${elapsed} / ${max}`,
+    recordingMaxReachedNotice: "60 second ki recording limit poori ho gayi. Aapki aawaz process ho rahi hai...",
+    transcribingStatus: "Aapki aawaz samjhi ja rahi hai...",
+    transcriptReadyHint: "Neeche likha transcript check karein — bhejne se pehle aap ise edit kar sakte hain.",
     followupPrefix: "Thoda aur clear karein:",
     followupFallback:
       "Kya aap thoda clear bata sakte hain ki pichle 2 hafton mein ye lagbhag kitni baar hua?",
@@ -326,6 +381,16 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
     errModelRetry: "Hum us jawab ko theek se padh nahi sake. Kripya apna jawab phir se bhejne ki koshish karein.",
     errDeleteFailed: "Abhi aapke jawab delete nahi ho sake. Kripya phir se koshish karein.",
     errReconnectFailed: "Hum aapke pichle session se dobara connect nahi ho sake. Kripya phir se koshish karein.",
+    errMicPermissionDenied:
+      "Microphone ki permission nahi mili. Kripya browser mein microphone allow karein, ya neeche apna jawab type karein.",
+    errMicUnsupported:
+      "Is browser mein voice recording supported nahi hai. Kripya neeche apna jawab type karein.",
+    errEmptyRecording:
+      "Koi aawaz record nahi hui. Kripya phir se record karein ya neeche apna jawab type karein.",
+    errEmptyOrRepeatedTranscript:
+      "Aapki baat saaf samajh nahi aayi. Kripya phir se record karein ya neeche apna jawab type karein.",
+    errTranscribeFailed:
+      "Abhi aapki voice recording process nahi ho saki. Kripya phir se koshish karein ya neeche apna jawab type karein.",
 
     footerPrefix:
       "Sirf research demo hai — ye koi medical diagnosis tool nahi hai. India mein emergency mein call karein:",

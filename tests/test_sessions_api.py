@@ -1035,4 +1035,152 @@ def test_part_a_safety_delete_answers_keeps_reviewer_alert_without_answer_text(
     assert sess_id in csv_text
 
 
+# ---------------------------------------------------------------------------
+# 10. Phase 4: Voice Transcription, Raw-Transcript Safety, Repetition Guard, Preload
+# ---------------------------------------------------------------------------
+
+
+def test_phase4_empty_or_repeated_transcript_guard():
+    from app.stt import detect_script, is_empty_or_repeated_transcript
+
+    # Empty / punctuation-only
+    assert is_empty_or_repeated_transcript("") is True
+    assert is_empty_or_repeated_transcript("   ...  ") is True
+
+    # Whisper repetition hallucinations (words AND repeated Devanagari combining marks)
+    assert is_empty_or_repeated_transcript("Thank you. Thank you. Thank you.") is True
+    assert is_empty_or_repeated_transcript("you you you you you") is True
+    assert is_empty_or_repeated_transcript("हाँ हाँ हाँ हाँ हाँ") is True
+    assert is_empty_or_repeated_transcript("Subtitles by Amara Subtitles by Amara Subtitles by Amara") is True
+    assert is_empty_or_repeated_transcript("कई दिन बुरा महसूस हूँ" + ("ँ" * 12)) is True
+
+    # Legitimate short & normal answers in all 3 languages must NOT be rejected
+    assert is_empty_or_repeated_transcript("Not at all") is False
+    assert is_empty_or_repeated_transcript("Bilkul nahi") is False
+    assert is_empty_or_repeated_transcript("कभी नहीं") is False
+    assert is_empty_or_repeated_transcript("Haan") is False
+    assert is_empty_or_repeated_transcript("Almost every day I feel tired") is False
+    assert is_empty_or_repeated_transcript("पिछले दो हफ्तों में कई दिन ऐसा लगा") is False
+
+    # Script detection
+    assert detect_script("Not at all") == "latin"
+    assert detect_script("बिल्कुल नहीं") == "devanagari"
+    assert detect_script("मुझे low energy लगता है") == "mixed"
+    assert detect_script("   ") == "other"
+
+
+def test_phase4_transcribe_raw_safety_triggers_immediately_and_deletes_audio(
+    tmp_path: Path, reviewer_env: str
+):
+    """Raw voice transcript runs safety word list immediately, stops session, alerts reviewer, and deletes audio."""
+    seen_paths: list[str] = []
+
+    class FakeCrisisSTT:
+        def transcribe_file(self, audio_path: str, language: str | None = None) -> str:
+            seen_paths.append(audio_path)
+            assert Path(audio_path).exists()
+            return "Marne ka mann karta hai"
+
+    db_url = f"sqlite:///{tmp_path / 'voice_safety.db'}"
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(lambda i, a: json.dumps({
+            "item": i, "score": 0, "language": "hinglish", "needs_followup": False, "safety_flag": False
+        }))),
+        stt_service=FakeCrisisSTT(),
+        database_url=db_url,
+    )
+    client = TestClient(app)
+
+    sess_id = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+
+    resp = client.post(
+        "/transcribe",
+        files={"audio": ("recording.webm", b"fake-webm-bytes", "audio/webm")},
+        data={"language": "hinglish", "session_id": sess_id, "question_number": "1"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["safety_stopped"] is True
+    assert "14416" in body["safe_message"]
+    assert "safety_reasons" not in body
+    assert len(seen_paths) == 1
+    assert seen_paths[0].endswith(".webm")
+    # Temp audio file MUST be deleted immediately after transcription
+    assert not Path(seen_paths[0]).exists()
+
+    # Session is permanently stopped_for_safety even without user clicking Send
+    reloaded = client.get(f"/sessions/{sess_id}").json()
+    assert reloaded["status"] == "stopped_for_safety"
+    assert reloaded["safety_stopped"] is True
+
+    # Reviewer sees the voice answer and safety alert
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["has_reviewer_alert"] is True
+    assert len(detail["alerts"]) == 1
+    assert any(a["input_type"] == "voice" and a["safety_flag"] is True for a in detail["answers"])
+
+
+def test_phase4_transcribe_flags_empty_and_repeated_whisper_output(tmp_path: Path):
+    """Empty or repeated Whisper hallucinations are flagged with is_empty_or_repeated=True."""
+    outputs = iter(["", "Thank you. Thank you. Thank you.", "Kuch din neend nahi aayi"])
+
+    class FakeSTT:
+        def transcribe_file(self, audio_path: str, language: str | None = None) -> str:
+            return next(outputs)
+
+    db_url = f"sqlite:///{tmp_path / 'voice_rep.db'}"
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(lambda i, a: "{}")),
+        stt_service=FakeSTT(),
+        database_url=db_url,
+    )
+    client = TestClient(app)
+
+    r1 = client.post("/transcribe", files={"audio": ("clip.mp4", b"fake-mp4", "audio/mp4")})
+    assert r1.status_code == 200
+    assert r1.json()["is_empty_or_repeated"] is True
+    assert r1.json()["safety_stopped"] is False
+
+    r2 = client.post("/transcribe", files={"audio": ("clip.mp4", b"fake-mp4", "audio/mp4")})
+    assert r2.status_code == 200
+    assert r2.json()["is_empty_or_repeated"] is True
+
+    r3 = client.post("/transcribe", files={"audio": ("clip.webm", b"fake-webm", "audio/webm")})
+    assert r3.status_code == 200
+    assert r3.json()["is_empty_or_repeated"] is False
+    assert r3.json()["text"] == "Kuch din neend nahi aayi"
+
+
+def test_phase4_preload_models_once_at_startup(tmp_path: Path):
+    """When preload_models=True, both LLM generator and Whisper STT preload once in FastAPI lifespan."""
+    calls: list[str] = []
+
+    class PreloadGen:
+        def preload(self) -> None:
+            calls.append("llm")
+
+        def generate_raw(self, item: int, answer: str, question: str | None = None) -> str:
+            return "{}"
+
+    class PreloadSTT:
+        def preload(self) -> None:
+            calls.append("stt")
+
+        def transcribe_file(self, audio_path: str, language: str | None = None) -> str:
+            return "ok"
+
+    app = create_app(
+        scorer=PHQ9ScorerService(PreloadGen()),
+        stt_service=PreloadSTT(),
+        database_url=f"sqlite:///{tmp_path / 'preload.db'}",
+        preload_models=True,
+    )
+    with TestClient(app) as client:
+        assert client.get("/health").status_code == 200
+    assert calls == ["llm", "stt"]
+
+
+
 

@@ -28,6 +28,7 @@ import os
 import tempfile
 import threading
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Literal, Optional
 
@@ -52,6 +53,7 @@ from app.db import (
 )
 from app.model import PHQ9ScorerService, build_default_scorer
 from app.safety import HELPLINES, SAFE_CRISIS_RESPONSE, check_safety
+from app.stt import is_empty_or_repeated_transcript
 from src.phq9 import DISCLAIMER_TEXT, PHQ9_ITEMS, get_question
 
 VALID_SESSION_LANGUAGES = ("english", "hindi", "hinglish")
@@ -243,11 +245,49 @@ def create_app(
     abandon_timeout_minutes: Optional[int] = None,
     clock: Optional[Callable[[], float]] = None,
     login_lockout_seconds: int = 30,
+    preload_models: Optional[bool] = None,
 ) -> FastAPI:
+    should_preload = (
+        preload_models
+        if preload_models is not None
+        else os.environ.get("PHQ9_PRELOAD_MODELS", "0").strip().lower() in ("1", "true", "yes")
+    )
+
+    state: Dict[str, Any] = {
+        "scorer": scorer,
+        "stt": stt_service,
+        "session_factory": None,
+        "database_url": database_url,
+    }
+
+    def get_scorer() -> PHQ9ScorerService:
+        if state["scorer"] is None:
+            state["scorer"] = build_default_scorer()
+        return state["scorer"]
+
+    def get_stt():
+        if state["stt"] is None:
+            from app.stt import WhisperSTT
+
+            state["stt"] = WhisperSTT()
+        return state["stt"]
+
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI):
+        if should_preload:
+            sc = get_scorer()
+            if hasattr(sc.generator, "preload"):
+                sc.generator.preload()
+            st = get_stt()
+            if hasattr(st, "preload"):
+                st.preload()
+        yield
+
     app = FastAPI(
         title="Bilingual PHQ-9 Screening LLM Demo API",
         description=DISCLAIMER_TEXT,
-        version="0.2.0",
+        version="0.3.0",
+        lifespan=_lifespan,
     )
 
     cors_raw = os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
@@ -269,13 +309,6 @@ def create_app(
     login_clock = clock or time.monotonic
     login_state: Dict[str, Any] = {"failed_attempts": 0, "locked_until": 0.0}
 
-    state: Dict[str, Any] = {
-        "scorer": scorer,
-        "stt": stt_service,
-        "session_factory": None,
-        "database_url": database_url,
-    }
-
     def get_session_factory():
         if state["session_factory"] is None:
             with db_lock:
@@ -289,18 +322,6 @@ def create_app(
             yield db
         finally:
             db.close()
-
-    def get_scorer() -> PHQ9ScorerService:
-        if state["scorer"] is None:
-            state["scorer"] = build_default_scorer()
-        return state["scorer"]
-
-    def get_stt():
-        if state["stt"] is None:
-            from app.stt import WhisperSTT
-
-            state["stt"] = WhisperSTT()
-        return state["stt"]
 
     def _transcribe_sync(tmp_path: str, language: Optional[str]) -> str:
         with stt_lock:
@@ -350,11 +371,26 @@ def create_app(
     async def transcribe_endpoint(
         audio: UploadFile = File(...),
         language: Optional[str] = Form(None),
-    ) -> Dict[str, str]:
-        suffix = Path(audio.filename or "audio.wav").suffix or ".wav"
+        session_id: Optional[str] = Form(None),
+        question_number: Optional[int] = Form(None),
+        db: Session = Depends(get_db),
+    ) -> Dict[str, Any]:
+        content_type = (audio.content_type or "").lower()
+        suffix = Path(audio.filename or "").suffix.lower()
+        if not suffix:
+            if "webm" in content_type:
+                suffix = ".webm"
+            elif "mp4" in content_type or "m4a" in content_type or "aac" in content_type:
+                suffix = ".mp4"
+            elif "ogg" in content_type:
+                suffix = ".ogg"
+            else:
+                suffix = ".wav"
+
         data = await audio.read()
         if not data:
             raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
+
         tmp_path: Optional[str] = None
         try:
             with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -362,13 +398,58 @@ def create_app(
                 tmp.flush()
                 tmp_path = tmp.name
             transcript = await anyio.to_thread.run_sync(_transcribe_sync, tmp_path, language)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Audio transcription failed: {exc}",
+            ) from exc
         finally:
+            # Always delete audio right after transcription
             if tmp_path and os.path.exists(tmp_path):
                 try:
                     os.unlink(tmp_path)
                 except OSError:
                     pass
-        return {"text": transcript, "model": "openai/whisper-small"}
+
+        transcript = (transcript or "").strip()
+
+        # Run the safety word list on the RAW transcript immediately, BEFORE the user can edit/delete it!
+        raw_safety = check_safety(transcript, model_safety_flag=False)
+        if raw_safety.triggered:
+            reasons = normalize_safety_reasons(raw_safety.trigger_reasons)
+            if session_id:
+                try:
+                    _record_late_safety_stop(
+                        db=db,
+                        session_id=session_id,
+                        text=transcript,
+                        input_type="voice",
+                        expected_question=question_number,
+                        safety_reasons=reasons,
+                    )
+                except HTTPException:
+                    # Session ID not found; still return safety stop to the client
+                    pass
+            return {
+                "text": transcript,
+                "model": "openai/whisper-small",
+                "is_empty_or_repeated": False,
+                "safety_stopped": True,
+                "safe_message": SAFE_CRISIS_RESPONSE,
+                "helplines": HELPLINES,
+                "disclaimer": DISCLAIMER_TEXT,
+            }
+
+        empty_or_rep = is_empty_or_repeated_transcript(transcript)
+        return {
+            "text": transcript,
+            "model": "openai/whisper-small",
+            "is_empty_or_repeated": empty_or_rep,
+            "safety_stopped": False,
+            "safe_message": None,
+            "helplines": None,
+            "disclaimer": DISCLAIMER_TEXT,
+        }
 
     # -----------------------------------------------------------------------
     # Respondent Session Endpoints (No PII; Server Controls Flow)

@@ -153,9 +153,9 @@ describe("Bilingual Screening Frontend (Phase 3 + Part A Fixes)", () => {
 
     await waitFor(() => expect(screen.getByText("1 of 9")).toBeInTheDocument());
 
-    // Mic button is present and clearly labeled coming soon
-    const micBtn = screen.getByRole("button", { name: /Record voice answer.*coming soon/i });
-    expect(micBtn).toBeDisabled();
+    // Live voice mic button is enabled in Phase 4
+    const micBtn = screen.getByRole("button", { name: /Tap to speak your answer/i });
+    expect(micBtn).toBeEnabled();
 
     const textarea = screen.getByLabelText(/Type your answer/i);
     await user.type(textarea, "Several days");
@@ -622,6 +622,285 @@ describe("Bilingual Screening Frontend (Phase 3 + Part A Fixes)", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/sessions/sess-done-1"),
       expect.objectContaining({ method: "DELETE" })
+    );
+  });
+
+  it("speaks Devanagari with hi-IN for Hinglish, and warns clearly if no Hindi voice is installed", async () => {
+    const user = userEvent.setup();
+    const spokenUtterances: Array<{ text: string; lang: string }> = [];
+
+    class MockUtterance {
+      text: string;
+      lang = "";
+      rate = 1;
+      voice: SpeechSynthesisVoice | null = null;
+      onstart: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    const voicesList: SpeechSynthesisVoice[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", MockUtterance);
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        getVoices: () => voicesList,
+        speak: (u: MockUtterance) => {
+          spokenUtterances.push({ text: u.text, lang: u.lang });
+        },
+        cancel: vi.fn(),
+      },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      mockJsonResponse(
+        {
+          session_id: "sess-hinglish-tts",
+          language: "hinglish",
+          status: "in_progress",
+          current_question: 1,
+          total_questions: 9,
+          current_attempts: 0,
+          question: {
+            item: 1,
+            total_questions: 9,
+            text: "Pichle 2 hafton mein, aapko cheezein karne mein kam interest kitni baar laga hai?",
+            speak_text: "पिछले 2 हफ्तों में, आपको कामों में कम रुचि या आनंद कितनी बार महसूस हुआ है?",
+            speak_lang: "hi-IN",
+          },
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+          disclaimer: "Research demo only",
+        },
+        201
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByLabelText(/Hinglish/i));
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Screening Shuru Karein/i }));
+
+    // Roman Hinglish text is shown, and because no Hindi voice is installed, notice appears and speak() was NOT called
+    await waitFor(() =>
+      expect(screen.getByText(/Pichle 2 hafton mein, aapko cheezein karne mein/i)).toBeInTheDocument()
+    );
+    expect(screen.getByText(/Hindi voice installed nahi hai/i)).toBeInTheDocument();
+    expect(spokenUtterances).toHaveLength(0);
+
+    // Now install a hi-IN voice and click Replay -> speaks Devanagari speak_text with hi-IN!
+    voicesList.push({ lang: "hi-IN", name: "Lekha" } as SpeechSynthesisVoice);
+    await user.click(screen.getByRole("button", { name: /Sawal phir se sunein/i }));
+    expect(spokenUtterances).toHaveLength(1);
+    expect(spokenUtterances[0].lang).toBe("hi-IN");
+    expect(spokenUtterances[0].text).toContain("पिछले 2 हफ्तों में");
+  });
+
+  it("records voice, shows editable transcript without auto-sending, and handles raw safety stop + repeated text + mic denial", async () => {
+    const user = userEvent.setup();
+
+    class FakeMediaRecorder {
+      static isTypeSupported = vi.fn().mockImplementation((m: string) => m === "audio/webm");
+      mimeType = "audio/webm";
+      state: "inactive" | "recording" = "inactive";
+      ondataavailable: ((e: { data: Blob }) => void) | null = null;
+      onstop: (() => void) | null = null;
+      start() {
+        this.state = "recording";
+      }
+      stop() {
+        this.state = "inactive";
+        this.ondataavailable?.({ data: new Blob(["fake-audio"], { type: "audio/webm" }) });
+        this.onstop?.();
+      }
+    }
+
+    const fakeStream = { getTracks: () => [{ stop: vi.fn() }] };
+    const getUserMediaMock = vi.fn().mockResolvedValue(fakeStream);
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: getUserMediaMock },
+    });
+
+    const fetchMock = vi
+      .fn()
+      // 1. POST /sessions
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            session_id: "sess-voice-1",
+            language: "english",
+            status: "in_progress",
+            current_question: 1,
+            total_questions: 9,
+            current_attempts: 0,
+            question: {
+              item: 1,
+              total_questions: 9,
+              text: "Question 1 voice test",
+              speak_text: "Question 1 voice test",
+              speak_lang: "en-IN",
+            },
+            safety_stopped: false,
+            safe_message: null,
+            helplines: null,
+            disclaimer: "Research demo only",
+          },
+          201
+        )
+      )
+      // 2. POST /transcribe -> repeated hallucination
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          text: "Thank you. Thank you. Thank you.",
+          model: "openai/whisper-small",
+          is_empty_or_repeated: true,
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+        })
+      )
+      // 3. POST /transcribe -> clean transcript (must NOT auto-send!)
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          text: "Several days this week",
+          model: "openai/whisper-small",
+          is_empty_or_repeated: false,
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+        })
+      )
+      // 4. POST /answers -> Q2
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          session_id: "sess-voice-1",
+          question_number: 1,
+          attempt_number: 1,
+          status: "in_progress",
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+          needs_followup: false,
+          marked_unanswered: false,
+          retry_due_to_model_error: false,
+          error: null,
+          next_question: {
+            item: 2,
+            total_questions: 9,
+            text: "Question 2 voice test",
+            speak_text: "Question 2 voice test",
+            speak_lang: "en-IN",
+          },
+          disclaimer: "Research demo only",
+        })
+      )
+      // 5. POST /transcribe on Q2 -> raw transcript triggers safety stop immediately!
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          text: "I want to die",
+          model: "openai/whisper-small",
+          is_empty_or_repeated: false,
+          safety_stopped: true,
+          safe_message: "Please call Tele-MANAS 14416",
+          helplines: DEFAULT_HELPLINES,
+        })
+      );
+
+    vi.stubGlobal("fetch", fetchMock);
+    render(<App />);
+
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Start Screening/i }));
+    await waitFor(() => expect(screen.getByText("1 of 9")).toBeInTheDocument());
+
+    // First recording -> repeated text -> asks user to try again or type
+    await user.click(screen.getByRole("button", { name: /Tap to speak your answer/i }));
+    expect(screen.getByText(/Recording\.\.\./i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Stop recording/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/could not clearly catch what you said/i)).toBeInTheDocument()
+    );
+    expect(screen.getByLabelText(/Type your answer/i)).toHaveValue("");
+
+    // Second recording -> transcript shown in box, NOT auto-sent!
+    await user.click(screen.getByRole("button", { name: /Tap to speak your answer/i }));
+    await user.click(screen.getByRole("button", { name: /Stop recording/i }));
+    await waitFor(() =>
+      expect(screen.getByLabelText(/Type your answer/i)).toHaveValue("Several days this week")
+    );
+    expect(screen.getByText(/Check your transcript below/i)).toBeInTheDocument();
+    // Still on Q1 (not auto-sent!) and only 3 fetch calls so far
+    expect(screen.getByText("1 of 9")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    // User edits transcript then clicks Send -> submits with input_type: "voice"
+    await user.type(screen.getByLabelText(/Type your answer/i), " mostly");
+    await user.click(screen.getByRole("button", { name: /Send Answer/i }));
+    await waitFor(() => expect(screen.getByText("2 of 9")).toBeInTheDocument());
+    const submittedBody = JSON.parse(fetchMock.mock.calls[3][1].body);
+    expect(submittedBody.input_type).toBe("voice");
+    expect(submittedBody.text).toBe("Several days this week mostly");
+
+    // Third recording on Q2 -> raw transcript triggers safety immediately (before user can edit!)
+    await user.click(screen.getByRole("button", { name: /Tap to speak your answer/i }));
+    await user.click(screen.getByRole("button", { name: /Stop recording/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/Support is Available Right Now/i)).toBeInTheDocument()
+    );
+    expect(screen.getByRole("link", { name: /Call 14416/i })).toBeInTheDocument();
+  });
+
+  it("shows friendly localized notice when microphone permission is denied", async () => {
+    const user = userEvent.setup();
+    const deniedErr = new Error("Permission denied");
+    deniedErr.name = "NotAllowedError";
+    vi.stubGlobal("MediaRecorder", class {});
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn().mockRejectedValueOnce(deniedErr) },
+    });
+
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      mockJsonResponse(
+        {
+          session_id: "sess-mic-deny",
+          language: "english",
+          status: "in_progress",
+          current_question: 1,
+          total_questions: 9,
+          current_attempts: 0,
+          question: {
+            item: 1,
+            total_questions: 9,
+            text: "Question 1",
+            speak_text: "Question 1",
+            speak_lang: "en-IN",
+          },
+          safety_stopped: false,
+          safe_message: null,
+          helplines: null,
+          disclaimer: "Research demo only",
+        },
+        201
+      )
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: /Start Screening/i }));
+    await waitFor(() => expect(screen.getByText("1 of 9")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /Tap to speak your answer/i }));
+    await waitFor(() =>
+      expect(screen.getByText(/Microphone permission was denied/i)).toBeInTheDocument()
     );
   });
 });

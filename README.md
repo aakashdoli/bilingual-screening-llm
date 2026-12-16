@@ -163,11 +163,19 @@ python3.12 -m venv .venv
   ```
 
 ### 5. Run the API & Chatbot Demo
-```bash
-# FastAPI REST service (`POST /score`, `GET /questions`, `GET /health`, `POST /transcribe`)
-.venv/bin/uvicorn app.api:app --host 0.0.0.0 --port 8000
+> **Voice prerequisite (`ffmpeg`):** Browser voice recordings use Chrome `audio/webm` (Opus) or Safari `audio/mp4` (AAC). Install `ffmpeg` so `app/stt.py` can decode all browser audio formats:
+> - macOS: `brew install ffmpeg`
+> - Ubuntu/Debian: `sudo apt install ffmpeg`
 
-# Example request
+```bash
+# FastAPI REST service (`POST /score`, `GET /questions`, `GET /health`, `POST /transcribe`, `/sessions`)
+# Set PHQ9_PRELOAD_MODELS=1 to load Whisper + the fine-tuned LLM once at startup.
+PHQ9_PRELOAD_MODELS=1 .venv/bin/uvicorn app.api:app --host 127.0.0.1 --port 8000
+
+# React + TypeScript voice screening frontend (new terminal)
+cd frontend && npm install && npm run dev
+
+# Example single-answer scoring request
 curl -X POST http://localhost:8000/score \
   -H "Content-Type: application/json" \
   -d '{"item": 2, "text": "Aadhe se zyada din mood bahut down rehta hai"}'

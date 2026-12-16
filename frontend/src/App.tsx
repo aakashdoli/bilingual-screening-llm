@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   abandonSession,
@@ -8,14 +8,25 @@ import {
   generateRequestId,
   getSession,
   submitAnswer,
+  transcribeAudio,
 } from "./api";
 import { HelpModal } from "./components/HelpModal";
 import { HelplineList } from "./components/HelplineList";
 import { DEFAULT_HELPLINES } from "./helplines";
 import { TRANSLATIONS } from "./i18n";
+import {
+  MAX_RECORDING_SECONDS,
+  formatSeconds,
+  isMediaRecorderSupported,
+  isSpeechSynthesisSupported,
+  pickSupportedAudioFormat,
+  speakQuestionText,
+  stopSpeaking,
+} from "./speech";
 import type { Helpline, QuestionPayload, ScreeningLanguage } from "./types";
 
 type Screen = "loading" | "start" | "question" | "safety" | "end";
+type VoiceState = "idle" | "recording" | "processing";
 
 const STORAGE_SESSION_ID = "phq9_demo_session_id";
 const STORAGE_SAFETY_LOCK = "phq9_demo_safety_locked";
@@ -47,6 +58,7 @@ export default function App() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [question, setQuestion] = useState<QuestionPayload | null>(null);
   const [answerText, setAnswerText] = useState("");
+  const [inputType, setInputType] = useState<"text" | "voice">("text");
   const [followupPrompt, setFollowupPrompt] = useState<string | null>(null);
   const [infoNotice, setInfoNotice] = useState<string | null>(null);
 
@@ -54,6 +66,15 @@ export default function App() {
   const [slowHint, setSlowHint] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [serverUnreachable, setServerUnreachable] = useState(false);
+
+  // Voice playback (TTS) state
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+
+  // Voice recording (STT) state
+  const [voiceState, setVoiceState] = useState<VoiceState>("idle");
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [transcriptReady, setTranscriptReady] = useState(false);
 
   const [helplines, setHelplines] = useState<Helpline[]>(DEFAULT_HELPLINES);
 
@@ -69,7 +90,32 @@ export default function App() {
     requestId: string;
   } | null>(null);
 
+  // MediaRecorder refs
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const maxLimitReachedRef = useRef<boolean>(false);
+
   const t = TRANSLATIONS[language];
+
+  const cleanupRecordingHandles = useCallback(() => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // ignore
+        }
+      }
+      mediaStreamRef.current = null;
+    }
+    mediaRecorderRef.current = null;
+  }, []);
 
   const selectLanguage = (lang: ScreeningLanguage) => {
     setLanguage(lang);
@@ -80,22 +126,70 @@ export default function App() {
     }
   };
 
-  const enterSafetyScreen = (
-    lines?: Helpline[] | null,
-    answersAlreadyDeleted = false
-  ) => {
-    setHelplines(lines && lines.length > 0 ? lines : DEFAULT_HELPLINES);
-    setErrorMessage(null);
-    setServerUnreachable(false);
-    setSafetyAnswersDeleted(answersAlreadyDeleted);
-    pendingRequestRef.current = null;
-    try {
-      sessionStorage.setItem(STORAGE_SAFETY_LOCK, "1");
-    } catch {
-      // ignore storage errors
+  const enterSafetyScreen = useCallback(
+    (lines?: Helpline[] | null, answersAlreadyDeleted = false) => {
+      stopSpeaking();
+      setIsSpeaking(false);
+      cleanupRecordingHandles();
+      setVoiceState("idle");
+      setHelplines(lines && lines.length > 0 ? lines : DEFAULT_HELPLINES);
+      setErrorMessage(null);
+      setServerUnreachable(false);
+      setSafetyAnswersDeleted(answersAlreadyDeleted);
+      pendingRequestRef.current = null;
+      try {
+        sessionStorage.setItem(STORAGE_SAFETY_LOCK, "1");
+      } catch {
+        // ignore storage errors
+      }
+      setScreen("safety");
+    },
+    [cleanupRecordingHandles]
+  );
+
+  // Speak a PHQ-9 question (for Hinglish, uses Devanagari speak_text with hi-IN)
+  const playCurrentQuestion = useCallback(
+    (q: QuestionPayload, lang: ScreeningLanguage) => {
+      const strings = TRANSLATIONS[lang];
+      const res = speakQuestionText(q.speak_text, q.speak_lang, {
+        onStart: () => setIsSpeaking(true),
+        onEnd: () => setIsSpeaking(false),
+        onError: () => setIsSpeaking(false),
+      });
+      if (!res.supported) {
+        setIsSpeaking(false);
+        setVoiceNotice(strings.ttsUnsupportedNotice);
+      } else if (res.missingHindiVoice) {
+        setIsSpeaking(false);
+        setVoiceNotice(strings.missingHindiVoiceNotice);
+      } else {
+        setVoiceNotice(null);
+      }
+    },
+    []
+  );
+
+  // Auto-speak when entering a new question on the Talk screen
+  useEffect(() => {
+    if (screen !== "question" || !question) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
     }
-    setScreen("safety");
-  };
+    playCurrentQuestion(question, language);
+    return () => {
+      stopSpeaking();
+      setIsSpeaking(false);
+    };
+  }, [screen, question?.item, question?.speak_text, question?.speak_lang, language, playCurrentQuestion]);
+
+  // Cleanup mic/speech on unmount
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      cleanupRecordingHandles();
+    };
+  }, [cleanupRecordingHandles]);
 
   // Restore active or safety-stopped session on page refresh
   useEffect(() => {
@@ -138,7 +232,6 @@ export default function App() {
           setScreen("end");
           return;
         }
-        // abandoned -> start fresh
         try {
           sessionStorage.removeItem(STORAGE_SESSION_ID);
         } catch {
@@ -185,6 +278,162 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [submitting]);
 
+  const handleToggleSpeak = () => {
+    if (!question) return;
+    if (isSpeaking) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      return;
+    }
+    playCurrentQuestion(question, language);
+  };
+
+  const stopActiveRecording = useCallback(() => {
+    const rec = mediaRecorderRef.current;
+    if (rec && rec.state === "recording") {
+      try {
+        rec.stop();
+      } catch {
+        cleanupRecordingHandles();
+        setVoiceState("idle");
+      }
+    }
+  }, [cleanupRecordingHandles]);
+
+  const handleMicToggle = async () => {
+    if (!sessionId || !question || submitting || voiceState === "processing") return;
+
+    if (voiceState === "recording") {
+      stopActiveRecording();
+      return;
+    }
+
+    if (!isMediaRecorderSupported()) {
+      setErrorMessage(t.errMicUnsupported);
+      setServerUnreachable(false);
+      return;
+    }
+
+    // Stop question readout before opening microphone
+    stopSpeaking();
+    setIsSpeaking(false);
+    setErrorMessage(null);
+    setServerUnreachable(false);
+    setInfoNotice(null);
+    setTranscriptReady(false);
+    maxLimitReachedRef.current = false;
+
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotAllowedError" || errName === "PermissionDeniedError") {
+        setErrorMessage(t.errMicPermissionDenied);
+      } else {
+        setErrorMessage(t.errMicUnsupported);
+      }
+      setServerUnreachable(false);
+      return;
+    }
+
+    const fmt = pickSupportedAudioFormat();
+    let recorder: MediaRecorder;
+    try {
+      recorder = fmt.mimeType
+        ? new MediaRecorder(stream, { mimeType: fmt.mimeType })
+        : new MediaRecorder(stream);
+    } catch {
+      for (const track of stream.getTracks()) track.stop();
+      setErrorMessage(t.errMicUnsupported);
+      return;
+    }
+
+    mediaStreamRef.current = stream;
+    mediaRecorderRef.current = recorder;
+    audioChunksRef.current = [];
+    setRecordingSeconds(0);
+    setVoiceState("recording");
+
+    const activeSessionId = sessionId;
+    const activeQuestionItem = question.item;
+    const activeLang = language;
+
+    recorder.ondataavailable = (ev: BlobEvent) => {
+      if (ev.data && ev.data.size > 0) {
+        audioChunksRef.current.push(ev.data);
+      }
+    };
+
+    recorder.onstop = async () => {
+      const hitLimit = maxLimitReachedRef.current;
+      const chunks = audioChunksRef.current;
+      const mime = recorder.mimeType || fmt.mimeType || "audio/webm";
+      const ext = mime.includes("mp4") ? ".mp4" : mime.includes("ogg") ? ".ogg" : fmt.extension;
+      cleanupRecordingHandles();
+
+      const blob = new Blob(chunks, { type: mime });
+      if (blob.size === 0) {
+        setVoiceState("idle");
+        setErrorMessage(t.errEmptyRecording);
+        return;
+      }
+
+      setVoiceState("processing");
+      if (hitLimit) {
+        setInfoNotice(t.recordingMaxReachedNotice);
+      }
+
+      try {
+        const resp = await transcribeAudio(blob, {
+          filename: `recording${ext}`,
+          language: activeLang,
+          sessionId: activeSessionId,
+          questionNumber: activeQuestionItem,
+        });
+
+        // Raw transcript triggered safety word list -> immediately open safety screen!
+        if (resp.safety_stopped) {
+          enterSafetyScreen(resp.helplines);
+          return;
+        }
+
+        // Empty or repeated Whisper hallucination -> ask user to try again or type
+        if (resp.is_empty_or_repeated || !resp.text.trim()) {
+          setInfoNotice(null);
+          setErrorMessage(t.errEmptyOrRepeatedTranscript);
+          return;
+        }
+
+        // Put transcript into editable textarea; NEVER auto-send!
+        setAnswerText(resp.text.trim());
+        setInputType("voice");
+        setTranscriptReady(true);
+        setInfoNotice(null);
+        setErrorMessage(null);
+      } catch (err) {
+        const isNet = err instanceof ApiError ? err.isNetworkError : true;
+        setServerUnreachable(isNet);
+        setInfoNotice(null);
+        setErrorMessage(isNet ? t.errServerUnreachable : t.errTranscribeFailed);
+      } finally {
+        setVoiceState("idle");
+      }
+    };
+
+    recorder.start();
+
+    const startedAt = Date.now();
+    recordTimerRef.current = window.setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+      setRecordingSeconds(elapsed);
+      if (elapsed >= MAX_RECORDING_SECONDS) {
+        maxLimitReachedRef.current = true;
+        stopActiveRecording();
+      }
+    }, 500);
+  };
+
   const handleStart = async (e: FormEvent) => {
     e.preventDefault();
     if (!consent || submitting) return;
@@ -204,6 +453,8 @@ export default function App() {
       setSessionId(sess.session_id);
       setDeletedDone(false);
       setSafetyAnswersDeleted(false);
+      setTranscriptReady(false);
+      setInputType("text");
       pendingRequestRef.current = null;
       if (sess.safety_stopped || sess.status === "stopped_for_safety") {
         enterSafetyScreen(sess.helplines, Boolean(sess.answers_deleted));
@@ -239,6 +490,8 @@ export default function App() {
         setQuestion(sess.question);
         setFollowupPrompt(null);
         setAnswerText("");
+        setInputType("text");
+        setTranscriptReady(false);
         setErrorMessage(null);
         setServerUnreachable(false);
         setInfoNotice(t.sessionSyncedNotice);
@@ -250,7 +503,6 @@ export default function App() {
         setScreen("end");
         return;
       }
-      // abandoned -> return to start cleanly
       try {
         sessionStorage.removeItem(STORAGE_SESSION_ID);
       } catch {
@@ -267,7 +519,7 @@ export default function App() {
 
   const handleSubmitAnswer = async (e: FormEvent) => {
     e.preventDefault();
-    if (!sessionId || !question || submitting) return;
+    if (!sessionId || !question || submitting || voiceState !== "idle") return;
 
     const trimmed = answerText.trim();
     if (!trimmed) {
@@ -276,12 +528,13 @@ export default function App() {
       return;
     }
 
+    stopSpeaking();
+    setIsSpeaking(false);
     setSubmitting(true);
     setErrorMessage(null);
     setServerUnreachable(false);
     setInfoNotice(null);
 
-    // Keep the exact same request_id if retrying the same text for the same question
     let requestId: string;
     if (
       pendingRequestRef.current &&
@@ -301,15 +554,13 @@ export default function App() {
     try {
       const resp = await submitAnswer(sessionId, {
         text: trimmed,
-        input_type: "text",
+        input_type: inputType,
         expected_question: question.item,
         request_id: requestId,
       });
 
-      // Server responded cleanly -> clear pending retry token
       pendingRequestRef.current = null;
 
-      // On ANY response with safety_stopped true, immediately show the safety screen
       if (resp.safety_stopped || resp.status === "stopped_for_safety") {
         enterSafetyScreen(resp.helplines);
         return;
@@ -325,11 +576,15 @@ export default function App() {
         setQuestion(resp.next_question);
         setFollowupPrompt(resp.followup_prompt || t.followupFallback);
         setAnswerText("");
+        setInputType("text");
+        setTranscriptReady(false);
         return;
       }
 
       setFollowupPrompt(null);
       setAnswerText("");
+      setInputType("text");
+      setTranscriptReady(false);
 
       if (resp.marked_unanswered) {
         setInfoNotice(t.unansweredMovedNotice);
@@ -347,12 +602,10 @@ export default function App() {
         enterSafetyScreen(err.helplines);
         return;
       }
-      // On ANY non-safety 409, reload session from server and show the right question
       if (err instanceof ApiError && err.status === 409) {
         await syncSessionAfterConflict(sessionId);
         return;
       }
-      // Keep pendingRequestRef intact so retrying sends the same request_id
       const isNet = err instanceof ApiError ? err.isNetworkError : true;
       setServerUnreachable(isNet);
       setErrorMessage(t.errServerUnreachable);
@@ -362,7 +615,9 @@ export default function App() {
   };
 
   const handleExitEarly = async () => {
-    if (!sessionId || submitting) return;
+    if (!sessionId || submitting || voiceState !== "idle") return;
+    stopSpeaking();
+    setIsSpeaking(false);
     try {
       const resp = await abandonSession(sessionId);
       if (resp.safety_stopped || resp.status === "stopped_for_safety") {
@@ -370,7 +625,7 @@ export default function App() {
         return;
       }
     } catch {
-      // Even if server is unreachable, allow returning to start
+      // Allow returning to start even if server is unreachable
     }
     try {
       sessionStorage.removeItem(STORAGE_SESSION_ID);
@@ -381,6 +636,8 @@ export default function App() {
     setSessionId(null);
     setQuestion(null);
     setAnswerText("");
+    setInputType("text");
+    setTranscriptReady(false);
     setFollowupPrompt(null);
     setInfoNotice(null);
     setErrorMessage(null);
@@ -430,6 +687,8 @@ export default function App() {
   };
 
   const handleStartFresh = () => {
+    stopSpeaking();
+    cleanupRecordingHandles();
     try {
       sessionStorage.removeItem(STORAGE_SESSION_ID);
       sessionStorage.removeItem(STORAGE_SAFETY_LOCK);
@@ -440,6 +699,8 @@ export default function App() {
     setSessionId(null);
     setQuestion(null);
     setAnswerText("");
+    setInputType("text");
+    setTranscriptReady(false);
     setFollowupPrompt(null);
     setInfoNotice(null);
     setErrorMessage(null);
@@ -449,6 +710,8 @@ export default function App() {
     setConsent(false);
     setScreen("start");
   };
+
+  const ttsAvailable = isSpeechSynthesisSupported();
 
   return (
     <div className="app-shell">
@@ -560,7 +823,7 @@ export default function App() {
                 type="button"
                 className="btn-ghost"
                 onClick={handleExitEarly}
-                disabled={submitting}
+                disabled={submitting || voiceState !== "idle"}
               >
                 {t.exitWithoutFinishing}
               </button>
@@ -587,12 +850,18 @@ export default function App() {
                 <button
                   type="button"
                   className="btn-secondary"
-                  disabled
-                  aria-disabled="true"
+                  onClick={handleToggleSpeak}
+                  disabled={!ttsAvailable || voiceState === "recording"}
                 >
-                  {t.replayComingSoon}
+                  <span aria-hidden="true">{isSpeaking ? "⏹" : "🔊"}</span>
+                  <span>{isSpeaking ? t.stopSpeaking : t.replayQuestion}</span>
                 </button>
               </div>
+              {voiceNotice && (
+                <p className="voice-notice" role="status">
+                  {voiceNotice}
+                </p>
+              )}
             </div>
 
             {followupPrompt && (
@@ -609,14 +878,51 @@ export default function App() {
 
             <button
               type="button"
-              className="mic-coming-soon"
-              disabled
-              aria-disabled="true"
+              className={`mic-btn ${
+                voiceState === "recording"
+                  ? "mic-btn--recording"
+                  : voiceState === "processing"
+                  ? "mic-btn--processing"
+                  : ""
+              }`}
+              onClick={handleMicToggle}
+              disabled={submitting || voiceState === "processing"}
+              aria-pressed={voiceState === "recording"}
             >
-              <span aria-hidden="true">🎤</span>
-              <span>{t.micComingSoonLabel}</span>
-              <span className="mic-badge">{t.comingSoonBadge}</span>
+              <span aria-hidden="true">
+                {voiceState === "recording" ? "⏹" : voiceState === "processing" ? "⏳" : "🎤"}
+              </span>
+              <span>
+                {voiceState === "recording"
+                  ? t.stopRecordingBtn
+                  : voiceState === "processing"
+                  ? t.transcribingStatus
+                  : t.recordVoiceBtn}
+              </span>
             </button>
+
+            {voiceState === "recording" && (
+              <div className="voice-status-bar voice-status-bar--recording" role="status" aria-live="polite">
+                <span>
+                  {t.recordingStatus(
+                    formatSeconds(recordingSeconds),
+                    formatSeconds(MAX_RECORDING_SECONDS)
+                  )}
+                </span>
+              </div>
+            )}
+
+            {voiceState === "processing" && (
+              <div className="voice-status-bar voice-status-bar--processing" role="status" aria-live="polite">
+                <span>{t.transcribingStatus}</span>
+              </div>
+            )}
+
+            {transcriptReady && voiceState === "idle" && (
+              <div className="banner-info" role="status" style={{ marginBottom: "1rem", marginTop: 0 }}>
+                {t.transcriptReadyHint}
+              </div>
+            )}
 
             {errorMessage && (
               <div className="banner-error" role="alert">
@@ -641,9 +947,15 @@ export default function App() {
                 id="answer-input"
                 className="answer-textarea"
                 value={answerText}
-                onChange={(e) => setAnswerText(e.target.value)}
+                onChange={(e) => {
+                  setAnswerText(e.target.value);
+                  if (!e.target.value.trim()) {
+                    setInputType("text");
+                    setTranscriptReady(false);
+                  }
+                }}
                 placeholder={t.answerPlaceholder}
-                disabled={submitting}
+                disabled={submitting || voiceState !== "idle"}
                 rows={4}
               />
 
@@ -660,7 +972,7 @@ export default function App() {
                 <button
                   type="submit"
                   className="btn-primary"
-                  disabled={submitting}
+                  disabled={submitting || voiceState !== "idle"}
                   aria-busy={submitting}
                 >
                   {submitting ? t.checkingButton : t.sendButton}

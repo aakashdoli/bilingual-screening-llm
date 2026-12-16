@@ -50,3 +50,13 @@ export interface SubmitAnswerResponse {
   next_question: QuestionPayload | null;
   disclaimer: string;
 }
+
+export interface TranscribeResponse {
+  text: string;
+  model: string;
+  is_empty_or_repeated: boolean;
+  safety_stopped: boolean;
+  safe_message: string | null;
+  helplines: Helpline[] | null;
+  disclaimer?: string;
+}

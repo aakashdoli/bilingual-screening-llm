@@ -388,33 +388,81 @@ p {
   align-items: center;
 }
 
-/* Large mic button ("coming soon" in Phase 3) */
-.mic-coming-soon {
+/* Large live voice mic button (Phase 4) */
+.mic-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
   width: 100%;
-  min-height: 60px;
-  padding: 0.85rem 1.2rem;
-  margin-bottom: 1.25rem;
+  min-height: 64px;
+  padding: 0.9rem 1.25rem;
+  margin-bottom: 0.85rem;
   border-radius: 14px;
-  border: 2px dashed var(--border);
-  background: #fafcfb;
-  color: var(--text-muted);
-  font-size: 1rem;
-  font-weight: 600;
+  border: 2px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.mic-btn:hover:not(:disabled) {
+  background: #d4ebe6;
+}
+
+.mic-btn:disabled {
+  opacity: 0.6;
   cursor: not-allowed;
 }
 
-.mic-badge {
+.mic-btn--recording {
+  border-color: var(--error-border);
+  background: var(--error-bg);
+  color: var(--error-text);
+}
+
+.mic-btn--recording:hover:not(:disabled) {
+  background: #fee2e2;
+}
+
+.mic-btn--processing {
+  border-color: var(--warn-border);
+  background: var(--warn-bg);
+  color: #92400e;
+}
+
+.voice-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 10px;
+  font-size: 0.94rem;
+  font-weight: 600;
   background: var(--surface-subtle);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0.15rem 0.65rem;
-  font-size: 0.82rem;
-  font-weight: 700;
+  color: var(--text);
+}
+
+.voice-status-bar--recording {
+  background: var(--error-bg);
+  color: var(--error-text);
+  border: 1px solid rgba(220, 38, 38, 0.3);
+}
+
+.voice-status-bar--processing {
+  background: var(--warn-bg);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+}
+
+.voice-notice {
+  font-size: 0.9rem;
   color: var(--text-muted);
+  margin: 0.65rem 0 0;
 }
 
 /* Text answer area */
