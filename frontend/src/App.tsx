@@ -1083,7 +1083,9 @@ export default function App() {
       <footer className="footer-note">
         {t.footerPrefix}{" "}
         <a href="tel:112">112</a> {t.footerOr}{" "}
-        <a href="tel:14416">Tele-MANAS 14416</a>.
+        <a href="tel:14416">Tele-MANAS 14416</a>.{" "}
+        <span aria-hidden="true">•</span>{" "}
+        <a href="/reviewer">Reviewer Portal</a>
       </footer>
 
       <HelpModal open={helpOpen} onClose={() => setHelpOpen(false)} language={language} />

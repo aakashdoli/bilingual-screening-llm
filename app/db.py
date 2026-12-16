@@ -165,6 +165,7 @@ class ReviewerAlert(Base):
     question_number: Mapped[int] = mapped_column(Integer, nullable=False)
     reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    seen_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     session: Mapped[ScreeningSession] = relationship("ScreeningSession", back_populates="alerts")
 
@@ -242,6 +243,9 @@ def _ensure_sqlite_columns(engine) -> None:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN request_id VARCHAR(64)")
         if ans_cols and "is_late_answer" not in ans_cols:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN is_late_answer BOOLEAN NOT NULL DEFAULT 0")
+        alert_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(reviewer_alerts)").fetchall()}
+        if alert_cols and "seen_at" not in alert_cols:
+            conn.exec_driver_sql("ALTER TABLE reviewer_alerts ADD COLUMN seen_at DATETIME")
 
 
 def mark_stale_sessions_abandoned(

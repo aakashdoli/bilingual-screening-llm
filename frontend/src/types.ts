@@ -64,3 +64,63 @@ export interface TranscribeResponse {
   helplines: Helpline[] | null;
   disclaimer?: string;
 }
+
+export interface ReviewerAlertItem {
+  id: number;
+  answer_id: number | null;
+  alert_type: string;
+  question_number: number;
+  reasons: string[];
+  created_at: string | null;
+  seen_at: string | null;
+}
+
+export interface ReviewerAnswerItem {
+  id: number;
+  question_number: number;
+  attempt_number: number;
+  answer_text: string;
+  input_type: "text" | "voice" | string;
+  model_score: number | null;
+  reviewer_score: number | null;
+  effective_score: number | null;
+  detected_language: string | null;
+  needs_followup: boolean;
+  unanswered: boolean;
+  safety_flag: boolean;
+  safety_reasons: string[];
+  is_late_answer: boolean;
+  model_error: string | null;
+  created_at: string | null;
+}
+
+export interface ReviewerSessionSummary {
+  id: string;
+  language: ScreeningLanguage;
+  status: "in_progress" | "completed" | "stopped_for_safety" | "abandoned";
+  consent_at: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  screening_total_score: number | null;
+  score_complete: boolean;
+  has_reviewer_alert: boolean;
+  alert_reasons: string[];
+  alerts_count: number;
+  unseen_alerts_count: number;
+  answers_count: number;
+  answers_deleted: boolean;
+}
+
+export interface ReviewerSessionDetail extends ReviewerSessionSummary {
+  answers: ReviewerAnswerItem[];
+  alerts: ReviewerAlertItem[];
+  disclaimer?: string;
+}
+
+export interface QuestionCatalogItem {
+  item: number;
+  short_name: string;
+  english: string;
+  hindi: string;
+  hinglish: string;
+}

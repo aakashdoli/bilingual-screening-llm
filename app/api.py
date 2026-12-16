@@ -203,6 +203,7 @@ def _serialize_alert(alert: ReviewerAlert) -> Dict[str, Any]:
         "question_number": alert.question_number,
         "reasons": alert.reasons,
         "created_at": alert.created_at.isoformat() if alert.created_at else None,
+        "seen_at": alert.seen_at.isoformat() if alert.seen_at else None,
     }
 
 
@@ -219,6 +220,7 @@ def _serialize_reviewer_session_summary(sess: ScreeningSession) -> Dict[str, Any
         "has_reviewer_alert": sess.has_reviewer_alert,
         "alert_reasons": sess.alert_reasons,
         "alerts_count": len(sess.alerts),
+        "unseen_alerts_count": sum(1 for al in sess.alerts if al.seen_at is None),
         "answers_count": len(sess.answers),
         "answers_deleted": bool(sess.answers_deleted),
     }
@@ -1269,6 +1271,37 @@ def create_app(
             "screening_total_score": sess.total_score,
             "score_complete": sess.score_complete,
             "answer": _serialize_reviewer_answer(target),
+            "disclaimer": DISCLAIMER_TEXT,
+        }
+
+    @app.patch("/reviewer/sessions/{session_id}/alerts/{alert_id}/seen")
+    def reviewer_mark_alert_seen(
+        session_id: str,
+        alert_id: int,
+        _reviewer: dict = Depends(require_reviewer),
+        db: Session = Depends(get_db),
+    ) -> Dict[str, Any]:
+        """Mark a reviewer alert as seen and record the UTC timestamp."""
+        sess = db.scalar(
+            select(ScreeningSession)
+            .options(selectinload(ScreeningSession.alerts))
+            .where(ScreeningSession.id == session_id)
+        )
+        if sess is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+        target: Optional[ReviewerAlert] = next((al for al in sess.alerts if al.id == alert_id), None)
+        if target is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found in session.")
+
+        if target.seen_at is None:
+            target.seen_at = utcnow()
+            db.commit()
+            db.refresh(target)
+
+        return {
+            "session_id": sess.id,
+            "alert": _serialize_alert(target),
+            "unseen_alerts_count": sum(1 for al in sess.alerts if al.seen_at is None),
             "disclaimer": DISCLAIMER_TEXT,
         }
 

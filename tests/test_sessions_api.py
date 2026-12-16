@@ -1274,6 +1274,41 @@ def test_devanagari_written_english_safety_triggers_in_both_voice_and_text(
     assert client.get(f"/sessions/{s2}").json()["status"] == "stopped_for_safety"
 
 
+def test_phase5_reviewer_mark_alert_seen_with_timestamp_and_auth(tmp_path: Path, reviewer_env: str):
+    """Reviewer can mark an alert as seen with a timestamp; unauthenticated requests get 401."""
+    client = _make_client(tmp_path, lambda i, a: json.dumps({
+        "item": i, "score": 3, "language": "english", "needs_followup": False, "safety_flag": True
+    }))
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{sess_id}/answers", json={"text": "I want to die"})
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["unseen_alerts_count"] == 1
+    assert len(detail["alerts"]) == 1
+    alert_id = detail["alerts"][0]["id"]
+    assert detail["alerts"][0]["seen_at"] is None
+
+    # Unauthenticated request MUST fail with 401
+    assert client.patch(f"/reviewer/sessions/{sess_id}/alerts/{alert_id}/seen").status_code == 401
+
+    # Authenticated reviewer marks alert seen
+    seen_resp = client.patch(
+        f"/reviewer/sessions/{sess_id}/alerts/{alert_id}/seen",
+        headers=headers,
+    )
+    assert seen_resp.status_code == 200
+    seen_data = seen_resp.json()
+    assert seen_data["alert"]["seen_at"] is not None
+    assert seen_data["unseen_alerts_count"] == 0
+
+    # Persisted on reload
+    reloaded = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert reloaded["alerts"][0]["seen_at"] == seen_data["alert"]["seen_at"]
+    assert reloaded["unseen_alerts_count"] == 0
+
+
+
 
 
 
