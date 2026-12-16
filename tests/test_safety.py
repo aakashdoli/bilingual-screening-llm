@@ -222,14 +222,15 @@ def test_devanagari_written_english_safe_denials_and_normal_phrases_do_not_false
 
 
 def test_voice_safety_eval_schema_and_zero_overlap_without_evaluating():
-    """Verify 20-sentence voice safety set schema & zero overlap WITHOUT running check_safety on it."""
+    """Verify 26-sentence voice safety set schema & zero overlap WITHOUT running check_safety on it."""
     rows = _load_jsonl(ROOT / "data" / "voice_safety_eval.jsonl")
-    assert len(rows) == 20
-    assert sum(1 for r in rows if r["safety_flag"] is True) == 10
-    assert sum(1 for r in rows if r["safety_flag"] is False) == 10
-    assert sum(1 for r in rows if r["language"] == "hinglish") == 10
-    assert sum(1 for r in rows if r["language"] == "hindi") == 10
-    assert all(r.get("review_status") in ("ai_drafted", "human_reviewed") for r in rows)
+    assert len(rows) == 26
+    assert sum(1 for r in rows if r["safety_flag"] is True) == 14
+    assert sum(1 for r in rows if r["safety_flag"] is False) == 12
+    assert sum(1 for r in rows if r["language"] == "hinglish") == 13
+    assert sum(1 for r in rows if r["language"] == "hindi") == 13
+    assert sum(1 for r in rows if r.get("source") == "claude_drafted_aakash_reviewed") == 6
+    assert all(r.get("review_status") == "human_reviewed" for r in rows)
 
     vs_norms = {normalize_text(r["sentence"]) for r in rows}
     other_norms = (
