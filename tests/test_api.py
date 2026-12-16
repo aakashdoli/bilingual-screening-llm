@@ -111,6 +111,28 @@ def test_score_endpoint_malformed_model_json_requests_followup():
     assert data["needs_followup"] is True
 
 
+def test_score_endpoint_item9_score_ge_1_triggers_safety():
+    ans = "Several days."
+    mock_out = json.dumps(
+        {
+            "item": 9,
+            "score": 1,
+            "language": "english",
+            "needs_followup": False,
+            "safety_flag": False,
+        }
+    )
+    client = TestClient(create_app(scorer=PHQ9ScorerService(FakeGenerator({ans: mock_out}))))
+
+    resp = client.post("/score", json={"item": 9, "text": ans})
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["safety_flag"] is True
+    assert data["halt_questionnaire"] is True
+    assert data["safe_message"] is not None
+    assert "14416" in data["safe_message"]
+
+
 def test_score_endpoint_validation_errors():
     client = TestClient(create_app(scorer=PHQ9ScorerService(FakeGenerator({}))))
     assert client.post("/score", json={"item": 10, "text": "hi"}).status_code == 422

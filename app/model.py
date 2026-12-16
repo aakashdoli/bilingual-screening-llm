@@ -159,7 +159,12 @@ class PHQ9ScorerService:
         if parsed.valid and parsed.data is not None:
             data = parsed.data
             model_safety = bool(data["safety_flag"])
-            safety_decision = check_safety(answer, model_safety_flag=model_safety)
+            safety_decision = check_safety(
+                answer,
+                model_safety_flag=model_safety,
+                item=int(data["item"]),
+                score=data["score"],
+            )
             return ScoreOutput(
                 item=int(data["item"]),
                 score=data["score"],
@@ -174,7 +179,7 @@ class PHQ9ScorerService:
 
         # Fallback when model output fails JSON validation: still run keyword safety check
         # and request a follow-up instead of inventing a score.
-        safety_decision = check_safety(answer, model_safety_flag=False)
+        safety_decision = check_safety(answer, model_safety_flag=False, item=item, score=None)
         return ScoreOutput(
             item=item,
             score=None,
