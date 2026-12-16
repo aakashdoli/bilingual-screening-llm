@@ -129,6 +129,7 @@ class ScoreResponse(BaseModel):
     safe_message: Optional[str]
     valid_json: bool
     parse_error: Optional[str]
+    score_source: str = "ai"
     disclaimer: str = DISCLAIMER_TEXT
 
 
@@ -183,6 +184,7 @@ def _serialize_reviewer_answer(ans: ScreeningAnswer) -> Dict[str, Any]:
         "answer_text": ans.answer_text,
         "input_type": ans.input_type,
         "model_score": ans.model_score,
+        "score_source": ans.score_source,
         "reviewer_score": ans.reviewer_score,
         "effective_score": ans.effective_score,
         "detected_language": ans.detected_language,
@@ -464,6 +466,12 @@ def create_app(
         transcript = (transcript or "").strip()
 
         # Run the safety word list on the RAW transcript immediately, BEFORE the user can edit/delete it!
+        stt_svc = get_stt()
+        used_model = (
+            stt_svc.model_id_for_language(language)
+            if hasattr(stt_svc, "model_id_for_language")
+            else "openai/whisper-small"
+        )
         raw_safety = check_safety(transcript, model_safety_flag=False)
         if raw_safety.triggered:
             reasons = normalize_safety_reasons(raw_safety.trigger_reasons)
@@ -482,7 +490,7 @@ def create_app(
                     pass
             return {
                 "text": transcript,
-                "model": "openai/whisper-small",
+                "model": used_model,
                 "is_empty_or_repeated": False,
                 "safety_stopped": True,
                 "safe_message": SAFE_CRISIS_RESPONSE,
@@ -493,7 +501,7 @@ def create_app(
         empty_or_rep = is_empty_or_repeated_transcript(transcript)
         return {
             "text": transcript,
-            "model": "openai/whisper-small",
+            "model": used_model,
             "is_empty_or_repeated": empty_or_rep,
             "safety_stopped": False,
             "safe_message": None,
@@ -895,6 +903,7 @@ def create_app(
                         answer_text=text,
                         input_type=req.input_type,
                         model_score=result.score if result.valid_json else None,
+                        score_source=result.score_source if (result.valid_json and result.score is not None) else None,
                         reviewer_score=None,
                         detected_language=result.language if result.valid_json else None,
                         needs_followup=result.needs_followup,
@@ -1149,6 +1158,7 @@ def create_app(
                     answer_text=text,
                     input_type=req.input_type,
                     model_score=int(result.score),
+                    score_source=result.score_source,
                     reviewer_score=None,
                     detected_language=result.language,
                     needs_followup=False,

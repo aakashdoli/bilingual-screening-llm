@@ -127,6 +127,7 @@ class ScreeningAnswer(Base):
     answer_text: Mapped[str] = mapped_column(Text, nullable=False)
     input_type: Mapped[str] = mapped_column(String(16), nullable=False, default="text")
     model_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    score_source: Mapped[Optional[str]] = mapped_column(String(24), nullable=True)
     reviewer_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     detected_language: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
     needs_followup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -254,6 +255,8 @@ def _ensure_sqlite_columns(engine) -> None:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN request_id VARCHAR(64)")
         if ans_cols and "is_late_answer" not in ans_cols:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN is_late_answer BOOLEAN NOT NULL DEFAULT 0")
+        if ans_cols and "score_source" not in ans_cols:
+            conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN score_source VARCHAR(24)")
         alert_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(reviewer_alerts)").fetchall()}
         if alert_cols and "seen_at" not in alert_cols:
             conn.exec_driver_sql("ALTER TABLE reviewer_alerts ADD COLUMN seen_at DATETIME")
@@ -358,6 +361,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
         "input_type",
         "answer_text",
         "model_score",
+        "score_source",
         "reviewer_score",
         "effective_score",
         "detected_language",
@@ -388,7 +392,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
             ";".join(sess.alert_reasons),
         ]
         if not sess.answers:
-            writer.writerow([escape_csv_cell(c) for c in base_cols + [""] * 16])
+            writer.writerow([escape_csv_cell(c) for c in base_cols + [""] * 17])
             continue
         for ans in sess.answers:
             ans_cols = [
@@ -398,6 +402,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
                 ans.input_type,
                 ans.answer_text,
                 "" if ans.model_score is None else ans.model_score,
+                ans.score_source or "",
                 "" if ans.reviewer_score is None else ans.reviewer_score,
                 "" if ans.effective_score is None else ans.effective_score,
                 ans.detected_language or "",

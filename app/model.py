@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional, Protocol
 
 from app.safety import SafetyDecision, check_safety
 from src.parser import ParseResult, _extract_json_substring, parse_model_output
-from src.phq9 import get_question
+from src.phq9 import get_question, match_official_phq9_answer
 from src.prompts import build_inference_messages
 
 _FALLBACK_SAFETY_TRUE_RE = re.compile(r'"safety_flag"\s*:\s*true\b', flags=re.IGNORECASE)
@@ -73,6 +73,7 @@ class ScoreOutput:
     raw_output: str
     parse_error: Optional[str] = None
     model_error: Optional[str] = None
+    score_source: str = "ai"
 
     def to_api_dict(self) -> Dict[str, Any]:
         return {
@@ -88,6 +89,7 @@ class ScoreOutput:
             "safe_message": self.safety_decision.safe_message,
             "valid_json": self.valid_json,
             "parse_error": self.parse_error,
+            "score_source": self.score_source,
         }
 
 
@@ -204,6 +206,31 @@ class PHQ9ScorerService:
         answer: str,
         question: Optional[str] = None,
     ) -> ScoreOutput:
+        # Exact whole-answer official PHQ-9 option rule (English, Hindi, Romanized Hinglish):
+        # scores directly as 0..3 while STILL running safety checks (including Q9 score >= 1).
+        official_match = match_official_phq9_answer(answer)
+        if official_match is not None:
+            official_score, official_lang = official_match
+            safety_decision = check_safety(
+                answer,
+                model_safety_flag=False,
+                item=item,
+                score=official_score,
+            )
+            return ScoreOutput(
+                item=item,
+                score=official_score,
+                language=official_lang,
+                needs_followup=False,
+                safety_flag=False,
+                safety_decision=safety_decision,
+                valid_json=True,
+                raw_output="",
+                parse_error=None,
+                model_error=None,
+                score_source="official_answer",
+            )
+
         q_text = question or get_question(item, "english")
         try:
             with self._inference_lock:

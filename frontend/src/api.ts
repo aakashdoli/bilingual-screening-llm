@@ -160,8 +160,9 @@ export async function transcribeAudio(
 ): Promise<TranscribeResponse> {
   const form = new FormData();
   form.append("audio", audioBlob, opts.filename);
-  // For Hinglish, omit explicit language so Whisper auto-detects mixed Hindi-English speech
-  if (opts.language === "english" || opts.language === "hindi") {
+  // Send session language so the server routes English -> openai/whisper-small
+  // and Hindi/Hinglish -> collabora/whisper-small-hindi
+  if (opts.language) {
     form.append("language", opts.language);
   }
   if (opts.sessionId) {

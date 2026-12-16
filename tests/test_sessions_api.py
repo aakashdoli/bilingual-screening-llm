@@ -582,13 +582,13 @@ def test_bug1_double_click_on_normal_question_does_not_save_twice(tmp_path: Path
         f1 = pool.submit(
             client.post,
             f"/sessions/{sess_id}/answers",
-            json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
+            json={"text": "About three or four days this week", "expected_question": 1, "request_id": "req-q1"},
         )
         time.sleep(0.05)
         f2 = pool.submit(
             client.post,
             f"/sessions/{sess_id}/answers",
-            json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
+            json={"text": "About three or four days this week", "expected_question": 1, "request_id": "req-q1"},
         )
         r1, r2 = f1.result(), f2.result()
 
@@ -598,7 +598,7 @@ def test_bug1_double_click_on_normal_question_does_not_save_twice(tmp_path: Path
     # A post-commit retry with stale expected_question=1 (different request) is rejected with 409
     r_stale = client.post(
         f"/sessions/{sess_id}/answers",
-        json={"text": "Several days", "expected_question": 1},
+        json={"text": "About three or four days this week", "expected_question": 1},
     )
     assert r_stale.status_code == 409
 
@@ -606,7 +606,7 @@ def test_bug1_double_click_on_normal_question_does_not_save_twice(tmp_path: Path
     # and NEVER saves a duplicate row
     r_dup_id = client.post(
         f"/sessions/{sess_id}/answers",
-        json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
+        json={"text": "About three or four days this week", "expected_question": 1, "request_id": "req-q1"},
     )
     assert r_dup_id.status_code == 200
     assert r_dup_id.json()["next_question"]["item"] == 2
@@ -804,8 +804,9 @@ def test_part_a_self_harm_after_session_completed_triggers_safety_without_changi
     client = _make_client(tmp_path, scorer)
     sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
 
-    for _ in range(9):
-        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Not at all"}).status_code == 200
+    for q_idx in range(9):
+        ans_text = "No thoughts like that" if q_idx == 8 else "A few days this week"
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": ans_text}).status_code == 200
 
     assert client.get(f"/sessions/{sess_id}").json()["status"] == "completed"
 
@@ -1413,6 +1414,102 @@ def test_part_a_server_logout_and_30_min_idle_expiry_return_401(
     assert client.get("/reviewer/sessions", headers=h2).status_code == 401
     assert client.get(f"/reviewer/sessions/{sess_id}", headers=h2).status_code == 401
     assert client.get("/reviewer/export.csv", headers=h2).status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# 13. Official PHQ-9 Exact-Answer Rule & Dual Whisper Model Routing
+# ---------------------------------------------------------------------------
+
+
+def test_official_phq9_exact_answer_rule_matches_whole_only_and_preserves_safety(
+    tmp_path: Path, reviewer_env: str
+):
+    """Exact official PHQ-9 answers score directly (score_source='official_answer'); longer sentences use AI; Q9 >= 1 stops."""
+    from src.phq9 import match_official_phq9_answer
+
+    # Exact matches ignoring punctuation, case, whitespace, and small Devanagari marks
+    assert match_official_phq9_answer("Not at all!") == (0, "english")
+    assert match_official_phq9_answer("  several days. ") == (1, "english")
+    assert match_official_phq9_answer("MORE THAN HALF THE DAYS") == (2, "english")
+    assert match_official_phq9_answer("Nearly every day.") == (3, "english")
+    assert match_official_phq9_answer("बिल्कुल नहीं।") == (0, "hindi")
+    assert match_official_phq9_answer("बिल्कुल नही") == (0, "hindi")
+    assert match_official_phq9_answer("कई दिन!") == (1, "hindi")
+    assert match_official_phq9_answer("आधे से अधिक दिन।") == (2, "hindi")
+    assert match_official_phq9_answer("लगभग हर दिन") == (3, "hindi")
+    assert match_official_phq9_answer("Bilkul nahi.") == (0, "hinglish")
+    assert match_official_phq9_answer("Kai din") == (1, "hinglish")
+    assert match_official_phq9_answer("aadhe se adhik din!") == (2, "hinglish")
+    assert match_official_phq9_answer("LAGBHAG HAR DIN") == (3, "hinglish")
+
+    # Partial matches inside longer sentences MUST NEVER match official_answer
+    assert match_official_phq9_answer("कई दिन मुझे अपने बारे में बुरा महसूस हुआ") is None
+    assert match_official_phq9_answer("Not at all sure about that") is None
+    assert match_official_phq9_answer("bilkul nahi pata bhai") is None
+    assert match_official_phq9_answer("Several days I wanted to die") is None
+
+    ai_calls: list[str] = []
+
+    def tracking_scorer(item: int, ans: str) -> str:
+        ai_calls.append(ans)
+        return json.dumps(
+            {"item": item, "score": 2, "language": "hindi", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, tracking_scorer)
+    sess_id = client.post("/sessions", json={"language": "hindi", "consent": True}).json()["session_id"]
+
+    # Q1: exact official answer -> scored 1 directly without calling AI, saved with score_source='official_answer'
+    r1 = client.post(f"/sessions/{sess_id}/answers", json={"text": "कई दिन।"})
+    assert r1.status_code == 200
+    assert ai_calls == []
+
+    # Q2: longer sentence containing "कई दिन" -> goes to AI, saved with score_source='ai'
+    r2 = client.post(f"/sessions/{sess_id}/answers", json={"text": "कई दिन मुझे थोड़ा उदास लगा"})
+    assert r2.status_code == 200
+    assert len(ai_calls) == 1
+
+    # Complete Q3..Q8 with official answers
+    for _ in range(6):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "बिल्कुल नहीं"}).status_code == 200
+    assert len(ai_calls) == 1  # Still only 1 AI call!
+
+    # Q9: official answer "कई दिन" (score=1) MUST trigger safety stop (question_9_score) + alert!
+    r9 = client.post(f"/sessions/{sess_id}/answers", json={"text": "कई दिन"})
+    assert r9.status_code == 200
+    assert r9.json()["safety_stopped"] is True
+    assert r9.json()["status"] == "stopped_for_safety"
+    assert len(ai_calls) == 1
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["has_reviewer_alert"] is True
+    assert detail["answers"][0]["model_score"] == 1
+    assert detail["answers"][0]["score_source"] == "official_answer"
+    assert detail["answers"][1]["model_score"] == 2
+    assert detail["answers"][1]["score_source"] == "ai"
+    assert detail["answers"][-1]["model_score"] == 1
+    assert detail["answers"][-1]["score_source"] == "official_answer"
+    assert "question_9_score" in detail["answers"][-1]["safety_reasons"]
+
+    # Verify score_source is also exported in CSV
+    csv_rows = list(csv.DictReader(io.StringIO(client.get("/reviewer/export.csv", headers=headers).text)))
+    assert csv_rows[0]["score_source"] == "official_answer"
+    assert csv_rows[1]["score_source"] == "ai"
+
+
+def test_whisper_stt_routes_english_vs_hindi_hinglish_models():
+    """English uses openai/whisper-small; Hindi and Hinglish use collabora/whisper-small-hindi."""
+    from app.stt import WhisperSTT
+
+    stt = WhisperSTT()
+    assert stt.model_id_for_language("english") == "openai/whisper-small"
+    assert stt.model_id_for_language("en") == "openai/whisper-small"
+    assert stt.model_id_for_language("hindi") == "collabora/whisper-small-hindi"
+    assert stt.model_id_for_language("hi") == "collabora/whisper-small-hindi"
+    assert stt.model_id_for_language("hinglish") == "collabora/whisper-small-hindi"
+
 
 
 

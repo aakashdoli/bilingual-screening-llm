@@ -243,3 +243,26 @@ def test_voice_safety_eval_schema_and_zero_overlap_without_evaluating():
     assert len(vs_norms & other_norms) == 0
 
 
+def test_voice_safety_eval_v2_schema_and_zero_overlap_without_evaluating():
+    """Verify NEW 20-sentence v2 voice safety set schema & 0 overlap with ALL earlier sets (WITHOUT evaluating)."""
+    rows = _load_jsonl(ROOT / "data" / "voice_safety_eval_v2.jsonl")
+    assert len(rows) == 20
+    assert sum(1 for r in rows if r["safety_flag"] is True) == 10
+    assert sum(1 for r in rows if r["safety_flag"] is False) == 10
+    assert sum(1 for r in rows if r["language"] == "hinglish") == 10
+    assert sum(1 for r in rows if r["language"] == "hindi") == 10
+    assert all(r.get("review_status") in ("ai_drafted", "human_reviewed") for r in rows)
+
+    v2_norms = {normalize_text(r["sentence"]) for r in rows}
+    all_earlier_norms = (
+        {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "train.jsonl")}
+        | {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "test.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_dev.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_test_sentences.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_safety_eval.jsonl")}
+    )
+    assert len(v2_norms & all_earlier_norms) == 0
+
+
+

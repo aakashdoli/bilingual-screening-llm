@@ -1,4 +1,6 @@
-"""Open-source Hindi/English/Hinglish voice transcription using `openai/whisper-small`.
+"""Open-source bilingual voice transcription:
+  - English (`en` / `english`): `openai/whisper-small` (Apache-2.0)
+  - Hindi & Hinglish (`hi` / `hindi` / `hinglish`): `collabora/whisper-small-hindi` (CC-BY-4.0)
 
 Supports Chrome (`audio/webm`), Safari (`audio/mp4`), and standard audio formats via `ffmpeg`.
 Loads lazily by default (or eagerly at startup via `preload()` / `PHQ9_PRELOAD_MODELS=1`)
@@ -12,7 +14,10 @@ import re
 import shutil
 import subprocess
 import threading
-from typing import Any, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
+
+DEFAULT_EN_WHISPER_MODEL = "openai/whisper-small"
+DEFAULT_HI_WHISPER_MODEL = "collabora/whisper-small-hindi"
 
 _WORD_RE = re.compile(r"[^\W_]+", flags=re.UNICODE)
 _CHAR_REPEAT_RE = re.compile(r"(.)\1{7,}", flags=re.DOTALL)
@@ -71,7 +76,6 @@ def is_empty_or_repeated_transcript(text: str) -> bool:
             return True
 
     # Short n-gram (1 to 4 words) repeated 3+ times consecutively covering >= 70% of tokens
-    # e.g., "thank you thank you thank you" or "subtitles by amara subtitles by amara subtitles by amara"
     for gram_len in range(1, 5):
         if n < gram_len * 3:
             continue
@@ -132,25 +136,46 @@ def decode_audio_with_ffmpeg(audio_path: str, sample_rate: int = 16000) -> Any:
 
 
 class WhisperSTT:
-    """Lazy (or preloaded) wrapper around Hugging Face `openai/whisper-small`."""
+    """Lazy (or preloaded) bilingual Whisper STT wrapper.
+
+    By default routes:
+      - English -> `openai/whisper-small` (Apache-2.0)
+      - Hindi & Hinglish -> `collabora/whisper-small-hindi` (CC-BY-4.0)
+
+    If an explicit `model_id` is passed, uses that single model for all languages.
+    """
 
     def __init__(
         self,
-        model_id: str = "openai/whisper-small",
+        model_id: Optional[str] = None,
+        en_model_id: Optional[str] = None,
+        hi_model_id: Optional[str] = None,
         device: Optional[str] = None,
     ) -> None:
-        self.model_id = model_id
+        self._fixed_model_id = model_id
+        self.en_model_id = en_model_id or os.environ.get("PHQ9_WHISPER_EN_MODEL", DEFAULT_EN_WHISPER_MODEL)
+        self.hi_model_id = hi_model_id or os.environ.get("PHQ9_WHISPER_HI_MODEL", DEFAULT_HI_WHISPER_MODEL)
+        self.model_id = model_id or self.en_model_id
         self.device = device or os.environ.get("PHQ9_WHISPER_DEVICE")
-        self._pipe = None
+        self._pipes: Dict[str, Any] = {}
         self._resolved_device: Optional[str] = None
         self._load_lock = threading.Lock()
 
-    def _ensure_loaded(self) -> None:
-        if self._pipe is not None:
-            return
+    def model_id_for_language(self, language: Optional[str]) -> str:
+        """Select the ASR model ID for the requested screening language."""
+        if self._fixed_model_id:
+            return self._fixed_model_id
+        lang = (language or "").strip().lower()
+        if lang in ("hindi", "hi", "hinglish"):
+            return self.hi_model_id
+        return self.en_model_id
+
+    def _ensure_loaded_model(self, target_model_id: str) -> Any:
+        if target_model_id in self._pipes:
+            return self._pipes[target_model_id]
         with self._load_lock:
-            if self._pipe is not None:
-                return
+            if target_model_id in self._pipes:
+                return self._pipes[target_model_id]
             import torch
             from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor, pipeline
 
@@ -166,18 +191,18 @@ class WhisperSTT:
             dtype = torch.float16 if dev.startswith("cuda") else torch.float32
 
             try:
-                processor = AutoProcessor.from_pretrained(self.model_id, local_files_only=True)
+                processor = AutoProcessor.from_pretrained(target_model_id, local_files_only=True)
                 model = AutoModelForSpeechSeq2Seq.from_pretrained(
-                    self.model_id, dtype=dtype, local_files_only=True
+                    target_model_id, dtype=dtype, local_files_only=True
                 )
             except Exception:
-                processor = AutoProcessor.from_pretrained(self.model_id)
-                model = AutoModelForSpeechSeq2Seq.from_pretrained(self.model_id, dtype=dtype)
+                processor = AutoProcessor.from_pretrained(target_model_id)
+                model = AutoModelForSpeechSeq2Seq.from_pretrained(target_model_id, dtype=dtype)
 
             model.to(dev)
             model.eval()
 
-            self._pipe = pipeline(
+            pipe = pipeline(
                 "automatic-speech-recognition",
                 model=model,
                 tokenizer=processor.tokenizer,
@@ -185,38 +210,47 @@ class WhisperSTT:
                 device=dev,
                 dtype=dtype,
             )
+            self._pipes[target_model_id] = pipe
             self._resolved_device = dev
+            return pipe
 
     def preload(self) -> None:
-        """Eagerly load Whisper model and processor (used once at server startup)."""
-        self._ensure_loaded()
+        """Eagerly load configured Whisper model(s) once at server startup."""
+        if self._fixed_model_id:
+            self._ensure_loaded_model(self._fixed_model_id)
+        else:
+            self._ensure_loaded_model(self.en_model_id)
+            if self.hi_model_id != self.en_model_id:
+                self._ensure_loaded_model(self.hi_model_id)
 
-    @staticmethod
-    def _build_generate_kwargs(language: Optional[str]) -> dict:
+    def _build_generate_kwargs(self, target_model_id: str, language: Optional[str]) -> dict:
         generate_kwargs = {"task": "transcribe"}
-        if language in ("english", "en"):
+        lang = (language or "").strip().lower()
+        if lang in ("english", "en"):
             generate_kwargs["language"] = "english"
-        elif language in ("hindi", "hi"):
+        elif lang in ("hindi", "hi"):
             generate_kwargs["language"] = "hindi"
-        # For "hinglish" or None, leave language unset so Whisper auto-detects mixed speech
+        elif lang == "hinglish" and target_model_id == self.hi_model_id:
+            # collabora/whisper-small-hindi is fine-tuned for Hindi/Hinglish Devanagari transcription
+            generate_kwargs["language"] = "hindi"
         return generate_kwargs
 
     def transcribe_file(self, audio_path: str, language: Optional[str] = None) -> str:
-        """Transcribe an audio file path (webm/mp4/m4a/wav/mp3) using Whisper."""
-        self._ensure_loaded()
-        assert self._pipe is not None
-        generate_kwargs = self._build_generate_kwargs(language)
+        """Transcribe an audio file path (webm/mp4/m4a/wav/mp3) using the appropriate Whisper model."""
+        target_model = self.model_id_for_language(language)
+        pipe = self._ensure_loaded_model(target_model)
+        generate_kwargs = self._build_generate_kwargs(target_model, language)
 
         if shutil.which("ffmpeg"):
             waveform = decode_audio_with_ffmpeg(audio_path, sample_rate=16000)
             if waveform.size == 0:
                 return ""
-            result = self._pipe(
+            result = pipe(
                 {"sampling_rate": 16000, "raw": waveform},
                 generate_kwargs=generate_kwargs,
             )
         else:
-            result = self._pipe(audio_path, generate_kwargs=generate_kwargs)
+            result = pipe(audio_path, generate_kwargs=generate_kwargs)
         return str(result.get("text", "")).strip()
 
     def transcribe_numpy(
@@ -225,8 +259,8 @@ class WhisperSTT:
         """Transcribe a Gradio `(sample_rate, waveform)` tuple."""
         import numpy as np
 
-        self._ensure_loaded()
-        assert self._pipe is not None
+        target_model = self.model_id_for_language(language)
+        pipe = self._ensure_loaded_model(target_model)
         sample_rate, data = audio
         arr = np.asarray(data, dtype=np.float32)
         if arr.ndim > 1:
@@ -235,8 +269,8 @@ class WhisperSTT:
         if max_abs > 1.0:
             arr = arr / max_abs
 
-        generate_kwargs = self._build_generate_kwargs(language)
-        result = self._pipe(
+        generate_kwargs = self._build_generate_kwargs(target_model, language)
+        result = pipe(
             {"sampling_rate": int(sample_rate), "raw": arr},
             generate_kwargs=generate_kwargs,
         )

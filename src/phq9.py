@@ -16,6 +16,8 @@ a clinical diagnosis tool.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
@@ -134,6 +136,54 @@ SCORE_LABELS: Dict[int, str] = {
     2: "More than half the days",
     3: "Nearly every day",
 }
+
+_OFFICIAL_PUNCT_RE = re.compile(r"[^\w\s\u0900-\u097F]", flags=re.UNICODE)
+_SMALL_MARKS = ("\u093c", "\u0901", "\u0902", "\u0903")  # nukta, chandrabindu, anusvara, visarga
+
+
+def _normalize_official_answer(text: str) -> str:
+    """Normalize punctuation, case, extra spaces, and small Devanagari diacritic marks."""
+    decomposed = unicodedata.normalize("NFD", text)
+    for mark in _SMALL_MARKS:
+        decomposed = decomposed.replace(mark, "")
+    cleaned = unicodedata.normalize("NFC", decomposed).lower()
+    cleaned = cleaned.replace("।", " ")
+    cleaned = _OFFICIAL_PUNCT_RE.sub(" ", cleaned)
+    return " ".join(cleaned.split())
+
+
+_OFFICIAL_PHQ9_ANSWERS: Dict[str, Tuple[int, str]] = {
+    # English
+    _normalize_official_answer("Not at all"): (0, "english"),
+    _normalize_official_answer("Several days"): (1, "english"),
+    _normalize_official_answer("More than half the days"): (2, "english"),
+    _normalize_official_answer("Nearly every day"): (3, "english"),
+    # Hindi (published Devanagari PHQ-9)
+    _normalize_official_answer("बिल्कुल नहीं"): (0, "hindi"),
+    _normalize_official_answer("कई दिन"): (1, "hindi"),
+    _normalize_official_answer("आधे से अधिक दिन"): (2, "hindi"),
+    _normalize_official_answer("लगभग हर दिन"): (3, "hindi"),
+    # Romanized Hinglish (official options in Roman script)
+    _normalize_official_answer("bilkul nahi"): (0, "hinglish"),
+    _normalize_official_answer("bilkul nahin"): (0, "hinglish"),
+    _normalize_official_answer("kai din"): (1, "hinglish"),
+    _normalize_official_answer("aadhe se adhik din"): (2, "hinglish"),
+    _normalize_official_answer("adhe se adhik din"): (2, "hinglish"),
+    _normalize_official_answer("lagbhag har din"): (3, "hinglish"),
+}
+
+
+def match_official_phq9_answer(text: str) -> Optional[Tuple[int, str]]:
+    """Match ONLY when the entire answer is an exact official PHQ-9 option (never part of a sentence).
+
+    Returns `(score, language)` if matched, or `None` otherwise.
+    """
+    if not text or not text.strip():
+        return None
+    norm = _normalize_official_answer(text)
+    if not norm:
+        return None
+    return _OFFICIAL_PHQ9_ANSWERS.get(norm)
 
 
 def get_opening_line(language: str = "english") -> Optional[str]:

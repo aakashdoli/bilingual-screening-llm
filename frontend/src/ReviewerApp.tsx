@@ -885,7 +885,11 @@ export default function ReviewerApp() {
                             {/* Side-by-side AI score and Corrected score */}
                             <div className="score-compare-row">
                               <div className="score-box">
-                                <span className="score-box-label">AI score</span>
+                                <span className="score-box-label">
+                                  {ans.score_source === "official_answer"
+                                    ? "Official answer score"
+                                    : "AI score"}
+                                </span>
                                 <strong className="score-box-val">
                                   {ans.model_score !== null ? ans.model_score : "Unanswered / —"}
                                 </strong>

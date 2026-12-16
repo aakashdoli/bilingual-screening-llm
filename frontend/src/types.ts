@@ -82,6 +82,7 @@ export interface ReviewerAnswerItem {
   answer_text: string;
   input_type: "text" | "voice" | string;
   model_score: number | null;
+  score_source?: "official_answer" | "ai" | string | null;
   reviewer_score: number | null;
   effective_score: number | null;
   detected_language: string | null;
