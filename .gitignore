@@ -26,6 +26,7 @@ adapters/*/tokenizer.json
 .hf_token
 .env
 .env.*
+!.env.example
 
 # Local databases & recorded audio (never commit)
 *.db

@@ -1,0 +1,491 @@
+"""Phase 2 backend tests: SQLite sessions, safety fallbacks, reviewer auth, score edits, CSV escaping.
+
+All tests run with a fake/mocked model and isolated temporary SQLite DBs (no GPU needed).
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+from pathlib import Path
+from typing import Callable, Optional
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api import create_app
+from app.auth import hash_password
+from app.db import escape_csv_cell
+from app.model import PHQ9ScorerService
+
+
+class ScriptedGenerator:
+    """Mock LLM generator supporting per-call callables or static JSON responses."""
+
+    def __init__(self, handler: Callable[[int, str], str]):
+        self.handler = handler
+
+    def generate_raw(self, item: int, answer: str, question: Optional[str] = None) -> str:
+        return self.handler(item, answer)
+
+
+class FakeSTT:
+    """Mock Whisper STT that verifies the temp file exists during transcription."""
+
+    def __init__(self, transcript: str = "Kuch din thakan rahi"):
+        self.transcript = transcript
+        self.last_path: Optional[str] = None
+
+    def transcribe_file(self, audio_path: str, language: Optional[str] = None) -> str:
+        assert os.path.exists(audio_path)
+        self.last_path = audio_path
+        return self.transcript
+
+
+def _make_client(tmp_path: Path, handler: Callable[[int, str], str], stt: Optional[FakeSTT] = None) -> TestClient:
+    db_url = f"sqlite:///{tmp_path / 'test_screening.db'}"
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(handler)),
+        stt_service=stt,
+        database_url=db_url,
+    )
+    return TestClient(app)
+
+
+@pytest.fixture()
+def reviewer_env(monkeypatch: pytest.MonkeyPatch):
+    password = "test-reviewer-strong-pass"
+    monkeypatch.setenv("REVIEWER_PASSWORD_HASH", hash_password(password, iterations=10_000))
+    monkeypatch.setenv("REVIEWER_AUTH_SECRET", "unit-test-hmac-secret-key-0123456789")
+    return password
+
+
+def _login_reviewer(client: TestClient, password: str) -> dict[str, str]:
+    resp = client.post("/reviewer/login", json={"password": password})
+    assert resp.status_code == 200
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+# ---------------------------------------------------------------------------
+# 1. Model Safety Fallback Tests (Broken JSON, Wrong Item, Model Crash)
+# ---------------------------------------------------------------------------
+
+
+def test_broken_json_with_safety_flag_true_still_triggers_safety():
+    """Malformed/truncated JSON containing `safety_flag: true` must never ignore the warning."""
+    broken = '{"item": 2, "score": 3, "language": "english", "safety_flag": true'
+    svc = PHQ9ScorerService(ScriptedGenerator(lambda item, ans: broken))
+    out = svc.score_answer(item=2, answer="I feel completely empty.")
+    assert out.valid_json is False
+    assert out.score is None
+    assert out.safety_flag is True
+    assert out.safety_decision.triggered is True
+    assert out.safety_decision.halt_questionnaire is True
+    assert "model_safety_flag" in out.safety_decision.trigger_reasons
+
+
+def test_wrong_question_number_with_safety_flag_true_still_triggers_safety():
+    """Valid JSON with wrong `item` number containing `safety_flag: true` must still trigger safety."""
+    wrong_item = json.dumps(
+        {
+            "item": 5,
+            "score": 2,
+            "language": "english",
+            "needs_followup": False,
+            "safety_flag": True,
+        }
+    )
+    svc = PHQ9ScorerService(ScriptedGenerator(lambda item, ans: wrong_item))
+    out = svc.score_answer(item=2, answer="I feel completely empty.")
+    assert out.valid_json is False
+    assert out.score is None
+    assert out.safety_flag is True
+    assert out.safety_decision.triggered is True
+    assert out.safety_decision.halt_questionnaire is True
+    assert "model_safety_flag" in out.safety_decision.trigger_reasons
+
+
+def test_model_crash_still_runs_word_list_and_never_guesses_score():
+    def boom(item: int, ans: str) -> str:
+        raise RuntimeError("MPS out of memory")
+
+    svc = PHQ9ScorerService(ScriptedGenerator(boom))
+
+    # Crisis text during crash -> word list MUST still trigger safety
+    crisis_out = svc.score_answer(item=2, answer="Marne ka mann karta hai")
+    assert crisis_out.score is None
+    assert crisis_out.model_error is not None
+    assert crisis_out.safety_decision.triggered is True
+    assert "keyword_rule" in crisis_out.safety_decision.trigger_reasons
+
+    # Harmless text during crash -> no guessed score, clear model_error
+    normal_out = svc.score_answer(item=2, answer="I felt fine this week.")
+    assert normal_out.score is None
+    assert normal_out.safety_decision.triggered is False
+    assert normal_out.model_error is not None
+
+
+# ---------------------------------------------------------------------------
+# 2. Session Creation, Consent, PII Rejection, and Full 9-Question Flow
+# ---------------------------------------------------------------------------
+
+
+def test_session_requires_consent_and_rejects_pii_fields(tmp_path: Path):
+    client = _make_client(tmp_path, lambda item, ans: "{}")
+
+    # Consent=False rejected
+    r_no = client.post("/sessions", json={"language": "english", "consent": False})
+    assert r_no.status_code == 400
+
+    # Extra PII fields forbidden
+    r_pii = client.post(
+        "/sessions",
+        json={"language": "english", "consent": True, "name": "Alice", "email": "a@b.com"},
+    )
+    assert r_pii.status_code == 422
+
+    # Valid creation returns random ID, Question 1, and Devanagari speak_text for Hinglish
+    r_ok = client.post("/sessions", json={"language": "hinglish", "consent": True})
+    assert r_ok.status_code == 201
+    body = r_ok.json()
+    assert len(body["session_id"]) >= 16
+    assert body["status"] == "in_progress"
+    assert body["current_question"] == 1
+    assert body["question"]["speak_lang"] == "hi-IN"
+    assert "पिछले 2 हफ्तों" in body["question"]["speak_text"]
+    assert "score" not in body
+
+
+def test_complete_9_question_flow_hides_scores_from_respondent_and_shows_to_reviewer(
+    tmp_path: Path, reviewer_env: str
+):
+    def scorer(item: int, ans: str) -> str:
+        # Score 0 on item 9 so it completes without safety stop; score 1 on items 1..8
+        sc = 0 if item == 9 else 1
+        return json.dumps(
+            {
+                "item": item,
+                "score": sc,
+                "language": "english",
+                "needs_followup": False,
+                "safety_flag": False,
+            }
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    for expected_q in range(1, 10):
+        resp = client.post(
+            f"/sessions/{sess_id}/answers",
+            json={"text": f"Answer for question {expected_q}", "input_type": "voice" if expected_q == 1 else "text"},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["question_number"] == expected_q
+        # Scores must NOT be shown to the person answering
+        assert "score" not in data
+        assert "total_score" not in data
+        if expected_q < 9:
+            assert data["status"] == "in_progress"
+            assert data["next_question"]["item"] == expected_q + 1
+        else:
+            assert data["status"] == "completed"
+            assert data["next_question"] is None
+
+    # Cannot submit after completion
+    assert client.post(f"/sessions/{sess_id}/answers", json={"text": "extra"}).status_code == 409
+
+    # Reviewer sees exact screening total score (8*1 + 0 = 8) and completeness
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "completed"
+    assert detail["screening_total_score"] == 8
+    assert detail["score_complete"] is True
+    assert detail["has_reviewer_alert"] is False
+    assert detail["answers"][0]["input_type"] == "voice"
+
+
+# ---------------------------------------------------------------------------
+# 3. Safety Stop: Cannot Skip, Saves Answer + Reasons + Alert
+# ---------------------------------------------------------------------------
+
+
+def test_safety_stop_blocks_further_answers_and_records_exact_reasons(
+    tmp_path: Path, reviewer_env: str
+):
+    # Model flags safety AND text matches word list -> both reasons recorded
+    def scorer(item: int, ans: str) -> str:
+        if item == 1:
+            return json.dumps(
+                {"item": 1, "score": 2, "language": "hinglish", "needs_followup": False, "safety_flag": False}
+            )
+        return json.dumps(
+            {"item": item, "score": 3, "language": "hinglish", "needs_followup": False, "safety_flag": True}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+
+    # Q1 normal
+    assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Aadhe se zyada din"}).status_code == 200
+
+    # Q2 triggers both model + word list
+    r_stop = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Marne ka mann karta hai roz", "input_type": "voice"},
+    )
+    assert r_stop.status_code == 200
+    body = r_stop.json()
+    assert body["status"] == "stopped_for_safety"
+    assert body["safety_stopped"] is True
+    assert set(body["safety_reasons"]) == {"model", "word_list"}
+    assert "14416" in body["safe_message"]
+    assert body["next_question"] is None
+
+    # Browser MUST NOT be able to skip or continue past safety stop
+    r_skip = client.post(f"/sessions/{sess_id}/answers", json={"text": "I am fine now, continue"})
+    assert r_skip.status_code == 409
+    assert "14416" in r_skip.json()["detail"]["safe_message"]
+
+    # Reviewer sees the saved answer, reasons, and alert
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["has_reviewer_alert"] is True
+    assert detail["score_complete"] is False
+    assert len(detail["answers"]) == 2
+    assert detail["answers"][1]["safety_flag"] is True
+    assert set(detail["answers"][1]["safety_reasons"]) == {"model", "word_list"}
+    assert len(detail["alerts"]) == 1
+    assert detail["alerts"][0]["alert_type"] == "safety_stop"
+    assert set(detail["alerts"][0]["reasons"]) == {"model", "word_list"}
+
+
+def test_question_9_score_ge_1_records_question_9_score_reason(tmp_path: Path, reviewer_env: str):
+    def scorer(item: int, ans: str) -> str:
+        sc = 1 if item == 9 else 0
+        return json.dumps(
+            {"item": item, "score": sc, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    for _ in range(8):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Not at all"}).status_code == 200
+
+    # Q9: neutral wording ("Several days"), model safety_flag=False, but score=1 -> must trigger safety stop!
+    r9 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Several days"})
+    assert r9.status_code == 200
+    assert r9.json()["safety_stopped"] is True
+    assert r9.json()["safety_reasons"] == ["question_9_score"]
+
+
+# ---------------------------------------------------------------------------
+# 4. Unclear Follow-up (Up to 2 Re-asks) & Question 9 Unanswered Reviewer Alert
+# ---------------------------------------------------------------------------
+
+
+def test_unclear_reasks_twice_then_marks_unanswered_and_incomplete_and_alerts_on_q9(
+    tmp_path: Path, reviewer_env: str
+):
+    def scorer(item: int, ans: str) -> str:
+        if item in (1, 9):
+            return json.dumps(
+                {"item": item, "score": None, "language": "english", "needs_followup": True, "safety_flag": False}
+            )
+        return json.dumps(
+            {"item": item, "score": 2, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # Q1: attempt 1 -> re-ask #1
+    a1 = client.post(f"/sessions/{sess_id}/answers", json={"text": "idk"}).json()
+    assert a1["needs_followup"] is True
+    assert a1["remaining_followups"] == 2
+    assert a1["next_question"]["item"] == 1
+
+    # Q1: attempt 2 -> re-ask #2
+    a2 = client.post(f"/sessions/{sess_id}/answers", json={"text": "not sure"}).json()
+    assert a2["needs_followup"] is True
+    assert a2["remaining_followups"] == 1
+    assert a2["next_question"]["item"] == 1
+
+    # Q1: attempt 3 -> saved as unanswered, advances to Q2
+    a3 = client.post(f"/sessions/{sess_id}/answers", json={"text": "still idk"}).json()
+    assert a3["marked_unanswered"] is True
+    assert a3["next_question"]["item"] == 2
+
+    # Q2..Q8 answered clearly (7 items * score 2 = 14)
+    for _ in range(7):
+        client.post(f"/sessions/{sess_id}/answers", json={"text": "Most days"})
+
+    # Q9: unclear 3 times -> saved as unanswered AND creates reviewer alert (never treated as no risk!)
+    assert client.post(f"/sessions/{sess_id}/answers", json={"text": "maybe"}).json()["needs_followup"] is True
+    assert client.post(f"/sessions/{sess_id}/answers", json={"text": "hard to say"}).json()["needs_followup"] is True
+    q9_final = client.post(f"/sessions/{sess_id}/answers", json={"text": "skip"}).json()
+    assert q9_final["marked_unanswered"] is True
+    assert q9_final["status"] == "completed"
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    # Total is 14 (7 * 2), unanswered Q1 and Q9 are NOT counted as 0, and score_complete is False!
+    assert detail["screening_total_score"] == 14
+    assert detail["score_complete"] is False
+    assert detail["has_reviewer_alert"] is True
+    assert len(detail["alerts"]) == 1
+    assert detail["alerts"][0]["alert_type"] == "item9_unanswered"
+    assert detail["alerts"][0]["question_number"] == 9
+
+
+# ---------------------------------------------------------------------------
+# 5. Model Error Handling Inside Session & Delete Session & Audio Deletion
+# ---------------------------------------------------------------------------
+
+
+def test_session_model_crash_shows_clear_error_and_delete_works(tmp_path: Path):
+    def crash(item: int, ans: str) -> str:
+        raise RuntimeError("GPU error")
+
+    client = _make_client(tmp_path, crash)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # Harmless answer during crash -> clear error, no guessed score, stays on Q1
+    r_err = client.post(f"/sessions/{sess_id}/answers", json={"text": "I slept okay"})
+    assert r_err.status_code == 200
+    body = r_err.json()
+    assert body["retry_due_to_model_error"] is True
+    assert body["error"] is not None
+    assert body["next_question"]["item"] == 1
+
+    # Crisis answer during crash -> word list STILL triggers safety stop!
+    r_crisis = client.post(f"/sessions/{sess_id}/answers", json={"text": "I don't want to be here anymore"})
+    assert r_crisis.status_code == 200
+    assert r_crisis.json()["safety_stopped"] is True
+    assert r_crisis.json()["safety_reasons"] == ["word_list"]
+
+    # Respondent can delete their session
+    r_del = client.delete(f"/sessions/{sess_id}")
+    assert r_del.status_code == 200
+    assert r_del.json()["deleted"] is True
+    assert client.get(f"/sessions/{sess_id}").status_code == 404
+
+
+def test_transcribe_deletes_audio_right_after_transcription(tmp_path: Path):
+    fake_stt = FakeSTT(transcript="Teen char din se neend nahi aayi")
+    client = _make_client(tmp_path, lambda item, ans: "{}", stt=fake_stt)
+
+    resp = client.post(
+        "/transcribe",
+        files={"audio": ("sample.wav", b"RIFFfakewavbytes", "audio/wav")},
+        data={"language": "hindi"},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["text"] == "Teen char din se neend nahi aayi"
+    assert fake_stt.last_path is not None
+    assert not os.path.exists(fake_stt.last_path), "Temporary audio file must be deleted after transcription"
+
+
+# ---------------------------------------------------------------------------
+# 6. Reviewer Auth Protection, Ordering, Score Correction, and CSV Escaping
+# ---------------------------------------------------------------------------
+
+
+def test_reviewer_endpoints_protected_server_side(tmp_path: Path, reviewer_env: str):
+    client = _make_client(tmp_path, lambda item, ans: "{}")
+
+    # No auth header -> 401 on every reviewer endpoint
+    assert client.get("/reviewer/sessions").status_code == 401
+    assert client.get("/reviewer/sessions/fake-id").status_code == 401
+    assert client.patch("/reviewer/sessions/fake-id/answers/1", json={"reviewer_score": 1}).status_code == 401
+    assert client.delete("/reviewer/sessions/fake-id").status_code == 401
+    assert client.get("/reviewer/export.csv").status_code == 401
+
+    # Forged token -> 401
+    bad_headers = {"Authorization": "Bearer forged.token"}
+    assert client.get("/reviewer/sessions", headers=bad_headers).status_code == 401
+
+    # Wrong password -> 401
+    assert client.post("/reviewer/login", json={"password": "wrong-password"}).status_code == 401
+
+
+def test_reviewer_unconfigured_env_returns_503(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("REVIEWER_PASSWORD_HASH", raising=False)
+    monkeypatch.delenv("REVIEWER_AUTH_SECRET", raising=False)
+    client = _make_client(tmp_path, lambda item, ans: "{}")
+    assert client.post("/reviewer/login", json={"password": "anything"}).status_code == 503
+
+
+def test_reviewer_alerts_first_score_correction_preserves_model_score_and_csv_escaping(
+    tmp_path: Path, reviewer_env: str
+):
+    def scorer(item: int, ans: str) -> str:
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+
+    # Session 1 (no alert, contains formula-injection payloads in answer text!)
+    s1 = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{s1}/answers", json={"text": "=HYPERLINK(\"http://evil\",\"click\")"})
+    client.post(f"/sessions/{s1}/answers", json={"text": "+SUM(A1:A5)"})
+    client.post(f"/sessions/{s1}/answers", json={"text": "-cmd|' /C calc'!A0"})
+    client.post(f"/sessions/{s1}/answers", json={"text": "@SUM(1+1)"})
+
+    # Session 2 (triggers safety alert -> must appear FIRST in reviewer list)
+    s2 = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{s2}/answers", json={"text": "Marne ka mann karta hai"})
+
+    headers = _login_reviewer(client, reviewer_env)
+
+    # Alerts appear first
+    listed = client.get("/reviewer/sessions", headers=headers).json()["sessions"]
+    assert listed[0]["id"] == s2
+    assert listed[0]["has_reviewer_alert"] is True
+    assert listed[1]["id"] == s1
+
+    # Reviewer corrects answer 1 of session 1 from model_score=1 to reviewer_score=3
+    detail_before = client.get(f"/reviewer/sessions/{s1}", headers=headers).json()
+    ans1_id = detail_before["answers"][0]["id"]
+    assert detail_before["screening_total_score"] == 4  # 4 answers * 1
+
+    patch_resp = client.patch(
+        f"/reviewer/sessions/{s1}/answers/{ans1_id}",
+        json={"reviewer_score": 3},
+        headers=headers,
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.json()
+    # Original model_score is preserved; effective_score & total_score updated!
+    assert patched["answer"]["model_score"] == 1
+    assert patched["answer"]["reviewer_score"] == 3
+    assert patched["answer"]["effective_score"] == 3
+    assert patched["screening_total_score"] == 6  # 3 + 1 + 1 + 1
+    assert patched["score_complete"] is False  # only 4 of 9 items answered
+
+    # CSV export escapes =, +, -, @ cells
+    csv_resp = client.get("/reviewer/export.csv", headers=headers)
+    assert csv_resp.status_code == 200
+    assert "text/csv" in csv_resp.headers["content-type"]
+    rows = list(csv.DictReader(io.StringIO(csv_resp.text)))
+    texts = [r["answer_text"] for r in rows if r["session_id"] == s1]
+    assert texts[0].startswith("'=")
+    assert texts[1].startswith("'+")
+    assert texts[2].startswith("'-")
+    assert texts[3].startswith("'@")
+
+
+def test_escape_csv_cell_direct():
+    assert escape_csv_cell("=1+1") == "'=1+1"
+    assert escape_csv_cell("+123") == "'+123"
+    assert escape_csv_cell("-abc") == "'-abc"
+    assert escape_csv_cell("@SUM(A1)") == "'@SUM(A1)"
+    assert escape_csv_cell("  =trimmed") == "'  =trimmed"
+    assert escape_csv_cell("Normal answer") == "Normal answer"

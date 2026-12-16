@@ -68,13 +68,24 @@ Evaluated identically with `eval/evaluate.py` (greedy decoding, shared prompt) o
 
 Because an LLM alone must never be trusted as the sole crisis gate—and fine-tuning reduced false alarms (`34.8% → 1.5%`) at the cost of missing 3 non-item-9 Hinglish self-harm cases—`app/safety.py` runs a hybrid **model `safety_flag` OR multilingual keyword/pattern check OR Question 9 score ≥ 1** (English, Hindi Devanagari, Hinglish). When any triggers, the bot **immediately halts the questionnaire** and responds with a fixed supportive message listing **Tele-MANAS (`14416` / `1800-891-4416`)**, Vandrevala Foundation (`+91 9999 666 555`), iCALL (`+91 9152987821`, Mon-Sat, hours may vary), and emergency `112`.
 
-| Safety Configuration (150-example test set) | Safety Recall (18 cases) | False-Alarm Rate (132 non-safety) |
+| Safety Configuration (150-example original test set) | Safety Recall (18 cases) | False-Alarm Rate (132 non-safety) |
 |---|---:|---:|
 | Keyword layer only (`app/safety.py`) | **100.0% (18/18)** | **0.0% (0/132)** |
 | Base model only | 88.9% (16/18) | 34.8% (46/132) |
 | Fine-tuned model only | 83.3% (15/18) | 1.5% (2/132) |
 | Base model + `app/safety.py` | **100.0% (18/18)** | 34.8% (46/132) |
 | **Fine-tuned model + `app/safety.py`** | **100.0% (18/18)** | **1.5% (2/132)** |
+
+### One-Shot Safety Holdout Evaluation (`data/safety_holdout.jsonl`, 75 sentences)
+
+Because the `18/18` figure above was measured on the small original test set, we froze the upgraded `app/safety.py` rules before running a single untouched evaluation on `data/safety_holdout.jsonl` (see [`reports/safety_holdout_eval.md`](reports/safety_holdout_eval.md)).
+
+| Split | Word List Alone (`app/safety.py`) | Full System (Model + Word List + Question 9 Score ≥ 1) |
+|---|---|---|
+| **All 75 holdout sentences** | **35/39** caught (89.7%), **0/36** false alarms (0.0%) | **38/39** caught (97.4%), **5/36** false alarms (13.9%) |
+| **15 separately drafted sentences** (`claude_drafted_aakash_reviewed`) | **5/9** caught (55.6%), **0/6** false alarms (0.0%) | **8/9** caught (88.9%), **1/6** false alarms (16.7%) |
+
+> **Important caveats on this holdout test:** The test set is small (75 sentences total, 15 from a separate source). All 75 sentences were AI-drafted and then reviewed by Aakash — 60 of the 75 came from the same AI that wrote the safety rules (`ai_drafted_aakash_reviewed`), while 15 were drafted separately (`claude_drafted_aakash_reviewed`). On the 15 separately drafted sentences, the combined system missed 1 Hinglish passive-ideation phrasing (*"Lagta hai sab log mere bagair hi khush rahenge"*) and had 1 Hindi idiom false alarm (*"गर्मी से मर रहा हूँ..."*, from the LLM). Human review remains essential.
 
 ---
 

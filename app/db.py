@@ -1,0 +1,320 @@
+"""SQLite + SQLAlchemy persistence layer for screening sessions, answers, and reviewer alerts.
+
+Design rules:
+  - No PII collected (no names, phone numbers, or emails).
+  - Never count unanswered questions as 0; mark `score_complete = False` if any item lacks a score.
+  - Always preserve `model_score` when a reviewer sets `reviewer_score`.
+  - Record exact safety trigger reasons (`model`, `word_list`, `question_9_score`, or several).
+  - Escape CSV formula-injection characters (`=`, `+`, `-`, `@`, tab, CR) on export.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import os
+import secrets
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional, Tuple
+
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    event,
+)
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    Mapped,
+    Session,
+    mapped_column,
+    relationship,
+    sessionmaker,
+)
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class ScreeningSession(Base):
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: secrets.token_urlsafe(16))
+    language: Mapped[str] = mapped_column(String(16), nullable=False)
+    consent_given: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Allowed values: in_progress, completed, stopped_for_safety, abandoned
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="in_progress")
+    current_question: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    current_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    score_complete: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    has_reviewer_alert: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    alert_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+
+    answers: Mapped[List["ScreeningAnswer"]] = relationship(
+        "ScreeningAnswer",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ScreeningAnswer.id",
+    )
+    alerts: Mapped[List["ReviewerAlert"]] = relationship(
+        "ReviewerAlert",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ReviewerAlert.id",
+    )
+
+    @property
+    def alert_reasons(self) -> List[str]:
+        try:
+            return list(json.loads(self.alert_reasons_json or "[]"))
+        except Exception:
+            return []
+
+    @alert_reasons.setter
+    def alert_reasons(self, reasons: List[str]) -> None:
+        unique = list(dict.fromkeys(str(r) for r in reasons if r))
+        self.alert_reasons_json = json.dumps(unique, ensure_ascii=False)
+
+
+class ScreeningAnswer(Base):
+    __tablename__ = "answers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    question_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    answer_text: Mapped[str] = mapped_column(Text, nullable=False)
+    input_type: Mapped[str] = mapped_column(String(16), nullable=False, default="text")
+    model_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    reviewer_score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    detected_language: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)
+    needs_followup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    unanswered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    safety_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    safety_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    model_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    session: Mapped[ScreeningSession] = relationship("ScreeningSession", back_populates="answers")
+
+    @property
+    def safety_reasons(self) -> List[str]:
+        try:
+            return list(json.loads(self.safety_reasons_json or "[]"))
+        except Exception:
+            return []
+
+    @safety_reasons.setter
+    def safety_reasons(self, reasons: List[str]) -> None:
+        unique = list(dict.fromkeys(str(r) for r in reasons if r))
+        self.safety_reasons_json = json.dumps(unique, ensure_ascii=False)
+
+    @property
+    def effective_score(self) -> Optional[int]:
+        if self.reviewer_score is not None:
+            return int(self.reviewer_score)
+        if self.model_score is not None:
+            return int(self.model_score)
+        return None
+
+
+class ReviewerAlert(Base):
+    __tablename__ = "reviewer_alerts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    answer_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("answers.id", ondelete="CASCADE"), nullable=True
+    )
+    # Allowed values: safety_stop, item9_unanswered
+    alert_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    question_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+
+    session: Mapped[ScreeningSession] = relationship("ScreeningSession", back_populates="alerts")
+
+    @property
+    def reasons(self) -> List[str]:
+        try:
+            return list(json.loads(self.reasons_json or "[]"))
+        except Exception:
+            return []
+
+    @reasons.setter
+    def reasons(self, reasons: List[str]) -> None:
+        unique = list(dict.fromkeys(str(r) for r in reasons if r))
+        self.reasons_json = json.dumps(unique, ensure_ascii=False)
+
+
+def normalize_safety_reasons(raw_reasons: List[str]) -> List[str]:
+    """Map internal safety trigger codes to clear human/reviewer labels.
+
+    Labels: `model`, `word_list`, `question_9_score`.
+    """
+    mapping = {
+        "model_safety_flag": "model",
+        "keyword_rule": "word_list",
+        "item9_score_ge_1": "question_9_score",
+    }
+    out: List[str] = []
+    for r in raw_reasons:
+        label = mapping.get(r, r)
+        if label not in out:
+            out.append(label)
+    return out
+
+
+def recompute_session_score(session_obj: ScreeningSession) -> Tuple[Optional[int], bool]:
+    """Recalculate total screening score and completeness from latest final answer per item.
+
+    Rules:
+      - Reviewer score overrides model score for total calculation, while `model_score`
+        remains preserved on the answer row.
+      - Unanswered items are NEVER counted as 0.
+      - `score_complete` is True ONLY if all 9 PHQ-9 items have a numeric effective score
+        and the session was not stopped for safety.
+    """
+    latest_by_item: Dict[int, ScreeningAnswer] = {}
+    for ans in sorted(session_obj.answers, key=lambda a: (a.question_number, a.attempt_number, a.id or 0)):
+        latest_by_item[ans.question_number] = ans
+
+    scores: List[int] = []
+    for item_num in range(1, 10):
+        ans = latest_by_item.get(item_num)
+        if ans is not None and ans.effective_score is not None:
+            scores.append(int(ans.effective_score))
+
+    total = sum(scores) if scores else None
+    complete = (len(scores) == 9) and (session_obj.status != "stopped_for_safety")
+    session_obj.total_score = total
+    session_obj.score_complete = complete
+    return total, complete
+
+
+def create_db_sessionmaker(database_url: Optional[str] = None) -> sessionmaker[Session]:
+    url = database_url or os.environ.get("DATABASE_URL", "sqlite:///./screening.db")
+    connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
+    engine = create_engine(url, connect_args=connect_args, future=True)
+
+    if url.startswith("sqlite"):
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragma(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    Base.metadata.create_all(bind=engine)
+    return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
+
+
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def escape_csv_cell(value: Any) -> str:
+    """Prevent CSV formula injection by prefixing risky leading characters with `'`.
+
+    Also handles strings with leading whitespace before a formula trigger character.
+    """
+    if value is None:
+        return ""
+    text = str(value)
+    if not text:
+        return ""
+    stripped = text.lstrip(" ")
+    if text[0] in _CSV_FORMULA_PREFIXES or (stripped and stripped[0] in _CSV_FORMULA_PREFIXES):
+        return "'" + text
+    return text
+
+
+def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
+    """Render sessions and answers as a formula-safe UTF-8 CSV string."""
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    header = [
+        "session_id",
+        "session_language",
+        "session_status",
+        "consent_at",
+        "started_at",
+        "ended_at",
+        "screening_total_score",
+        "score_complete",
+        "has_reviewer_alert",
+        "session_alert_reasons",
+        "answer_id",
+        "question_number",
+        "attempt_number",
+        "input_type",
+        "answer_text",
+        "model_score",
+        "reviewer_score",
+        "effective_score",
+        "detected_language",
+        "needs_followup",
+        "unanswered",
+        "safety_flag",
+        "safety_reasons",
+        "model_error",
+        "answer_created_at",
+    ]
+    writer.writerow(header)
+
+    def _iso(dt: Optional[datetime]) -> str:
+        return dt.isoformat() if dt is not None else ""
+
+    for sess in sessions:
+        base_cols = [
+            sess.id,
+            sess.language,
+            sess.status,
+            _iso(sess.consent_at),
+            _iso(sess.started_at),
+            _iso(sess.ended_at),
+            "" if sess.total_score is None else sess.total_score,
+            sess.score_complete,
+            sess.has_reviewer_alert,
+            ";".join(sess.alert_reasons),
+        ]
+        if not sess.answers:
+            writer.writerow([escape_csv_cell(c) for c in base_cols + [""] * 15])
+            continue
+        for ans in sess.answers:
+            ans_cols = [
+                ans.id,
+                ans.question_number,
+                ans.attempt_number,
+                ans.input_type,
+                ans.answer_text,
+                "" if ans.model_score is None else ans.model_score,
+                "" if ans.reviewer_score is None else ans.reviewer_score,
+                "" if ans.effective_score is None else ans.effective_score,
+                ans.detected_language or "",
+                ans.needs_followup,
+                ans.unanswered,
+                ans.safety_flag,
+                ";".join(ans.safety_reasons),
+                ans.model_error or "",
+                _iso(ans.created_at),
+            ]
+            writer.writerow([escape_csv_cell(c) for c in base_cols + ans_cols])
+
+    return buf.getvalue()

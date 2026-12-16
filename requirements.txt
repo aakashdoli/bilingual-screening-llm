@@ -73,6 +73,7 @@ semantic-version==2.10.0
 sentencepiece==0.2.3
 setuptools==84.2.1
 shellingham==1.5.4
+SQLAlchemy==2.1.10
 starlette==1.10.0
 sympy==1.14.0
 threadpoolctl==3.8.0
