@@ -11,12 +11,27 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
+import socket
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def _force_ipv4() -> None:
+    """Restrict DNS resolution to IPv4 so uploads don't hang on broken IPv6 routes."""
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def ipv4_only(host, port, family=0, type=0, proto=0, flags=0):
+        return orig_getaddrinfo(host, port, socket.AF_INET, type, proto, flags)
+
+    socket.getaddrinfo = ipv4_only
+
+
 def main() -> None:
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
+    _force_ipv4()
+
     parser = argparse.ArgumentParser(description="Upload saved LoRA adapter to Hugging Face Hub.")
     parser.add_argument(
         "--adapter-dir",
