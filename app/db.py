@@ -109,6 +109,7 @@ class ScreeningAnswer(Base):
     unanswered: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     safety_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     safety_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    is_late_answer: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     model_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     request_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
@@ -197,6 +198,8 @@ def recompute_session_score(session_obj: ScreeningSession) -> Tuple[Optional[int
     """
     latest_by_item: Dict[int, ScreeningAnswer] = {}
     for ans in sorted(session_obj.answers, key=lambda a: (a.question_number, a.attempt_number, a.id or 0)):
+        if ans.is_late_answer:
+            continue
         latest_by_item[ans.question_number] = ans
 
     scores: List[int] = []
@@ -222,6 +225,8 @@ def _ensure_sqlite_columns(engine) -> None:
         ans_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(answers)").fetchall()}
         if ans_cols and "request_id" not in ans_cols:
             conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN request_id VARCHAR(64)")
+        if ans_cols and "is_late_answer" not in ans_cols:
+            conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN is_late_answer BOOLEAN NOT NULL DEFAULT 0")
 
 
 def mark_stale_sessions_abandoned(
@@ -330,6 +335,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
         "unanswered",
         "safety_flag",
         "safety_reasons",
+        "is_late_answer",
         "model_error",
         "answer_created_at",
     ]
@@ -352,7 +358,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
             ";".join(sess.alert_reasons),
         ]
         if not sess.answers:
-            writer.writerow([escape_csv_cell(c) for c in base_cols + [""] * 15])
+            writer.writerow([escape_csv_cell(c) for c in base_cols + [""] * 16])
             continue
         for ans in sess.answers:
             ans_cols = [
@@ -369,6 +375,7 @@ def export_sessions_csv(sessions: List[ScreeningSession]) -> str:
                 ans.unanswered,
                 ans.safety_flag,
                 ";".join(ans.safety_reasons),
+                ans.is_late_answer,
                 ans.model_error or "",
                 _iso(ans.created_at),
             ]

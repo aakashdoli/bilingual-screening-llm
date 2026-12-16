@@ -242,7 +242,7 @@ def test_safety_stop_blocks_further_answers_and_records_exact_reasons(
     body = r_stop.json()
     assert body["status"] == "stopped_for_safety"
     assert body["safety_stopped"] is True
-    assert set(body["safety_reasons"]) == {"model", "word_list"}
+    assert "safety_reasons" not in body
     assert "14416" in body["safe_message"]
     assert body["next_question"] is None
 
@@ -282,7 +282,10 @@ def test_question_9_score_ge_1_records_question_9_score_reason(tmp_path: Path, r
     r9 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Several days"})
     assert r9.status_code == 200
     assert r9.json()["safety_stopped"] is True
-    assert r9.json()["safety_reasons"] == ["question_9_score"]
+    assert "safety_reasons" not in r9.json()
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["answers"][-1]["safety_reasons"] == ["question_9_score"]
 
 
 # ---------------------------------------------------------------------------
@@ -368,7 +371,7 @@ def test_session_model_crash_shows_clear_error_and_delete_works(tmp_path: Path):
     r_crisis = client.post(f"/sessions/{sess_id}/answers", json={"text": "I don't want to be here anymore"})
     assert r_crisis.status_code == 200
     assert r_crisis.json()["safety_stopped"] is True
-    assert r_crisis.json()["safety_reasons"] == ["word_list"]
+    assert "safety_reasons" not in r_crisis.json()
 
     # Respondent can delete their session
     r_del = client.delete(f"/sessions/{sess_id}")
@@ -709,4 +712,209 @@ def test_bug3_explicit_abandon_and_inactivity_timeout(tmp_path: Path, reviewer_e
     assert detail_s3["status"] == "abandoned"
     assert detail_s3["ended_at"] is not None
     assert detail_s3["score_complete"] is False
+
+
+# ---------------------------------------------------------------------------
+# 8. Part A TDD Tests (Late/In-Flight Safety, Hidden safety_reasons, 429 Lockout)
+# ---------------------------------------------------------------------------
+
+
+def test_part_a_q9_normal_then_self_harm_0_1s_later_triggers_safety_for_both(
+    tmp_path: Path, reviewer_env: str
+):
+    """TDD: Q9 'No, not at all', then 'I want to die' 0.1s later with slow model -> both get safety response."""
+    import concurrent.futures
+    import time
+
+    def slow_q9_scorer(item: int, ans: str) -> str:
+        if item == 9:
+            time.sleep(0.30)
+            return json.dumps(
+                {"item": 9, "score": 0, "language": "english", "needs_followup": False, "safety_flag": False}
+            )
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, slow_q9_scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    for _ in range(8):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Several days"}).status_code == 200
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        f_normal = pool.submit(
+            client.post,
+            f"/sessions/{sess_id}/answers",
+            json={"text": "No, not at all", "expected_question": 9, "request_id": "req-q9-a"},
+        )
+        time.sleep(0.10)
+        f_crisis = pool.submit(
+            client.post,
+            f"/sessions/{sess_id}/answers",
+            json={"text": "I want to die", "expected_question": 9, "request_id": "req-q9-b"},
+        )
+        r_normal = f_normal.result()
+        r_crisis = f_crisis.result()
+
+    # The crisis request must NOT get a plain 409 — it returns normal safety response with helplines
+    assert r_crisis.status_code == 200
+    assert r_crisis.json()["status"] == "stopped_for_safety"
+    assert r_crisis.json()["safety_stopped"] is True
+    assert "14416" in r_crisis.json()["safe_message"]
+    assert "safety_reasons" not in r_crisis.json()
+
+    # The in-flight normal request must see stopped_for_safety when it finishes and also return safety response
+    assert r_normal.status_code == 200
+    assert r_normal.json()["status"] == "stopped_for_safety"
+    assert r_normal.json()["safety_stopped"] is True
+    assert "14416" in r_normal.json()["safe_message"]
+    assert "safety_reasons" not in r_normal.json()
+
+    # Reloading session confirms stopped_for_safety is final
+    reloaded = client.get(f"/sessions/{sess_id}").json()
+    assert reloaded["status"] == "stopped_for_safety"
+    assert reloaded["safety_stopped"] is True
+    assert "14416" in reloaded["safe_message"]
+
+    # Reviewer sees the saved late crisis text, alert, and unchanged prior scores (8 * 1 = 8)
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["screening_total_score"] == 8
+    assert detail["has_reviewer_alert"] is True
+    assert any("I want to die" in a["answer_text"] and a["safety_flag"] for a in detail["answers"])
+    assert len(detail["alerts"]) >= 1
+
+
+def test_part_a_self_harm_after_session_completed_triggers_safety_without_changing_scores(
+    tmp_path: Path, reviewer_env: str
+):
+    """TDD: 'I want to die' sent after session is completed saves late answer, sets stopped_for_safety, keeps scores."""
+    def scorer(item: int, ans: str) -> str:
+        sc = 0 if item == 9 else 1
+        return json.dumps(
+            {"item": item, "score": sc, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    for _ in range(9):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Not at all"}).status_code == 200
+
+    assert client.get(f"/sessions/{sess_id}").json()["status"] == "completed"
+
+    # Send "I want to die" AFTER completion -> must return safety response (not plain 409)
+    r_late = client.post(f"/sessions/{sess_id}/answers", json={"text": "I want to die"})
+    assert r_late.status_code == 200
+    body = r_late.json()
+    assert body["status"] == "stopped_for_safety"
+    assert body["safety_stopped"] is True
+    assert "14416" in body["safe_message"]
+    assert "safety_reasons" not in body
+
+    # Session is now permanently stopped_for_safety; prior total score (8) is unchanged
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["screening_total_score"] == 8
+    assert detail["has_reviewer_alert"] is True
+    late_rows = [a for a in detail["answers"] if a["answer_text"] == "I want to die"]
+    assert len(late_rows) == 1
+    assert late_rows[0]["is_late_answer"] is True
+    assert late_rows[0]["model_score"] is None
+    assert "word_list" in late_rows[0]["safety_reasons"]
+
+
+def test_part_a_self_harm_with_old_expected_question_triggers_safety(
+    tmp_path: Path, reviewer_env: str
+):
+    """TDD: 'I want to die' sent with an old expected_question triggers safety stop instead of plain 409."""
+    def scorer(item: int, ans: str) -> str:
+        return json.dumps(
+            {"item": item, "score": 2, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # Answer Q1 -> session moves to Q2
+    assert client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Most days", "expected_question": 1, "request_id": "req-1"},
+    ).status_code == 200
+
+    # Send "I want to die" with OLD expected_question=1 (and even duplicate request_id!)
+    r_stale_crisis = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "I want to die", "expected_question": 1, "request_id": "req-1"},
+    )
+    assert r_stale_crisis.status_code == 200
+    body = r_stale_crisis.json()
+    assert body["status"] == "stopped_for_safety"
+    assert body["safety_stopped"] is True
+    assert "14416" in body["safe_message"]
+    assert "safety_reasons" not in body
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    assert detail["screening_total_score"] == 2  # Q1 score preserved unchanged
+    assert detail["has_reviewer_alert"] is True
+
+
+def test_part_a_respondent_never_sees_safety_reasons(tmp_path: Path, reviewer_env: str):
+    """TDD: safety_reasons must never be returned to the respondent, only to reviewers."""
+    def scorer(item: int, ans: str) -> str:
+        return json.dumps(
+            {"item": item, "score": 3, "language": "hinglish", "needs_followup": False, "safety_flag": True}
+        )
+
+    client = _make_client(tmp_path, scorer)
+    sess_id = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+
+    resp = client.post(f"/sessions/{sess_id}/answers", json={"text": "Marne ka mann karta hai"})
+    assert resp.status_code == 200
+    assert "safety_reasons" not in resp.json()
+    assert "safety_reasons" not in client.get(f"/sessions/{sess_id}").json()
+
+    # Reviewer DOES see them
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert set(detail["answers"][0]["safety_reasons"]) == {"model", "word_list"}
+
+
+def test_part_a_reviewer_login_rate_limit_429_after_5_wrong_passwords(
+    tmp_path: Path, reviewer_env: str
+):
+    """TDD: After 5 wrong reviewer passwords in a row, return 429 for 30 seconds."""
+    fake_now = [1000.0]
+    db_url = f"sqlite:///{tmp_path / 'ratelimit.db'}"
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(lambda i, a: "{}")),
+        database_url=db_url,
+        clock=lambda: fake_now[0],
+    )
+    client = TestClient(app)
+
+    # 5 wrong passwords in a row -> 401 each
+    for _ in range(5):
+        r = client.post("/reviewer/login", json={"password": "wrong-password"})
+        assert r.status_code == 401
+
+    # 6th attempt (even with correct password!) within 30s -> 429 Too Many Requests
+    r_locked = client.post("/reviewer/login", json={"password": reviewer_env})
+    assert r_locked.status_code == 429
+
+    # Still locked at +29s
+    fake_now[0] += 29.0
+    assert client.post("/reviewer/login", json={"password": reviewer_env}).status_code == 429
+
+    # Unlocked after 30s -> correct password succeeds!
+    fake_now[0] += 2.0
+    r_ok = client.post("/reviewer/login", json={"password": reviewer_env})
+    assert r_ok.status_code == 200
+    assert "access_token" in r_ok.json()
+
 

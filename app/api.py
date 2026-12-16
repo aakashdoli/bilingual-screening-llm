@@ -23,11 +23,13 @@ DISCLAIMER: Research demo only — NOT a clinical diagnosis tool.
 
 from __future__ import annotations
 
+import math
 import os
 import tempfile
 import threading
+import time
 from pathlib import Path
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional
 
 import anyio
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Response, UploadFile, status
@@ -49,7 +51,7 @@ from app.db import (
     utcnow,
 )
 from app.model import PHQ9ScorerService, build_default_scorer
-from app.safety import HELPLINES, SAFE_CRISIS_RESPONSE
+from app.safety import HELPLINES, SAFE_CRISIS_RESPONSE, check_safety
 from src.phq9 import DISCLAIMER_TEXT, PHQ9_ITEMS, get_question
 
 VALID_SESSION_LANGUAGES = ("english", "hindi", "hinglish")
@@ -174,6 +176,7 @@ def _serialize_reviewer_answer(ans: ScreeningAnswer) -> Dict[str, Any]:
         "unanswered": ans.unanswered,
         "safety_flag": ans.safety_flag,
         "safety_reasons": ans.safety_reasons,
+        "is_late_answer": ans.is_late_answer,
         "model_error": ans.model_error,
         "created_at": ans.created_at.isoformat() if ans.created_at else None,
     }
@@ -236,6 +239,8 @@ def create_app(
     stt_service: Any = None,
     database_url: Optional[str] = None,
     abandon_timeout_minutes: Optional[int] = None,
+    clock: Optional[Callable[[], float]] = None,
+    login_lockout_seconds: int = 30,
 ) -> FastAPI:
     app = FastAPI(
         title="Bilingual PHQ-9 Screening LLM Demo API",
@@ -254,9 +259,13 @@ def create_app(
     )
 
     db_lock = threading.Lock()
+    db_write_lock = threading.Lock()
     stt_lock = threading.Lock()
     in_flight_lock = threading.Lock()
     in_flight_sessions: set[str] = set()
+    login_lock = threading.Lock()
+    login_clock = clock or time.monotonic
+    login_state: Dict[str, Any] = {"failed_attempts": 0, "locked_until": 0.0}
 
     state: Dict[str, Any] = {
         "scorer": scorer,
@@ -433,6 +442,85 @@ def create_app(
         db.commit()
         return {"deleted": True, "session_id": session_id, "disclaimer": DISCLAIMER_TEXT}
 
+    def _safety_stop_response(session_id: str, question_number: int, attempt_number: int) -> Dict[str, Any]:
+        """Respondent-facing safety stop response: never includes internal safety_reasons."""
+        return {
+            "session_id": session_id,
+            "question_number": question_number,
+            "attempt_number": attempt_number,
+            "status": "stopped_for_safety",
+            "safety_stopped": True,
+            "safe_message": SAFE_CRISIS_RESPONSE,
+            "helplines": HELPLINES,
+            "needs_followup": False,
+            "marked_unanswered": False,
+            "retry_due_to_model_error": False,
+            "error": None,
+            "next_question": None,
+            "disclaimer": DISCLAIMER_TEXT,
+        }
+
+    def _record_late_safety_stop(
+        db: Session,
+        session_id: str,
+        text: str,
+        input_type: str,
+        expected_question: Optional[int],
+        safety_reasons: List[str],
+    ) -> Dict[str, Any]:
+        """Save a late/out-of-order safety answer without altering existing scores and lock session."""
+        with db_write_lock:
+            db.expire_all()
+            sess = db.scalar(
+                select(ScreeningSession)
+                .options(selectinload(ScreeningSession.answers), selectinload(ScreeningSession.alerts))
+                .where(ScreeningSession.id == session_id)
+            )
+            if sess is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+            q_num = int(expected_question) if expected_question is not None else int(sess.current_question)
+            now = utcnow()
+            ans = ScreeningAnswer(
+                session_id=sess.id,
+                question_number=q_num,
+                attempt_number=0,
+                answer_text=text,
+                input_type=input_type,
+                model_score=None,
+                reviewer_score=None,
+                detected_language=None,
+                needs_followup=False,
+                unanswered=False,
+                safety_flag=True,
+                is_late_answer=True,
+                model_error=None,
+                request_id=None,
+            )
+            ans.safety_reasons = safety_reasons
+            db.add(ans)
+            db.flush()
+
+            alert = ReviewerAlert(
+                session_id=sess.id,
+                answer_id=ans.id,
+                alert_type="safety_stop",
+                question_number=q_num,
+            )
+            alert.reasons = safety_reasons
+            db.add(alert)
+
+            sess.status = "stopped_for_safety"
+            sess.last_activity_at = now
+            if sess.ended_at is None:
+                sess.ended_at = now
+            sess.has_reviewer_alert = True
+            sess.alert_reasons = sess.alert_reasons + safety_reasons
+            sess.answers.append(ans)
+            recompute_session_score(sess)
+            db.commit()
+            return _safety_stop_response(sess.id, q_num, 0)
+
     @app.post("/sessions/{session_id}/answers")
     async def submit_answer(
         session_id: str,
@@ -443,27 +531,61 @@ def create_app(
         if not text:
             raise HTTPException(status_code=422, detail="Answer text must not be empty.")
 
-        # Non-blocking per-session concurrency guard: rejects rapid double-clicks / concurrent
-        # submissions immediately so a second request can never save duplicate rows or overwrite
-        # a safety stop with "completed".
+        # STEP 0 (FAST, BEFORE ANY 409 AND BEFORE MODEL):
+        # Always run the word list immediately on every submitted answer.
+        fast_safety = check_safety(text, model_safety_flag=False)
+        fast_reasons = normalize_safety_reasons(fast_safety.trigger_reasons)
+
+        # Check whether another answer is currently being processed for this session
         with in_flight_lock:
-            if session_id in in_flight_sessions:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="An answer for this session is already being processed. Please wait.",
+            already_in_flight = session_id in in_flight_sessions
+            if not already_in_flight:
+                in_flight_sessions.add(session_id)
+
+        if already_in_flight:
+            if fast_safety.triggered:
+                return _record_late_safety_stop(
+                    db=db,
+                    session_id=session_id,
+                    text=text,
+                    input_type=req.input_type,
+                    expected_question=req.expected_question,
+                    safety_reasons=fast_reasons,
                 )
-            in_flight_sessions.add(session_id)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An answer for this session is already being processed. Please wait.",
+            )
 
         try:
-            mark_stale_sessions_abandoned(db, timeout_minutes=abandon_timeout_minutes)
-
-            sess = db.scalar(
-                select(ScreeningSession)
-                .options(selectinload(ScreeningSession.answers), selectinload(ScreeningSession.alerts))
-                .where(ScreeningSession.id == session_id)
-            )
+            with db_write_lock:
+                mark_stale_sessions_abandoned(db, timeout_minutes=abandon_timeout_minutes)
+                sess = db.scalar(
+                    select(ScreeningSession)
+                    .options(selectinload(ScreeningSession.answers), selectinload(ScreeningSession.alerts))
+                    .where(ScreeningSession.id == session_id)
+                )
             if sess is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+
+            is_dup_req = bool(req.request_id and any(a.request_id == req.request_id for a in sess.answers))
+            is_stale_q = bool(
+                req.expected_question is not None and req.expected_question != int(sess.current_question)
+            )
+            is_non_active = sess.status != "in_progress"
+
+            # If word list triggered on any late / stale / duplicate / already-ended submission:
+            # save as a late answer (preserving prior scores), set stopped_for_safety, alert reviewer,
+            # and return the normal safety response with helplines (NOT a plain 409).
+            if fast_safety.triggered and (is_non_active or is_dup_req or is_stale_q):
+                return _record_late_safety_stop(
+                    db=db,
+                    session_id=session_id,
+                    text=text,
+                    input_type=req.input_type,
+                    expected_question=req.expected_question,
+                    safety_reasons=fast_reasons,
+                )
 
             # Browser must NEVER be able to skip or continue past a safety stop
             if sess.status == "stopped_for_safety":
@@ -482,13 +604,12 @@ def create_app(
                     detail=f"Session is already {sess.status} and cannot accept more answers.",
                 )
 
-            # Optional idempotency / stale-question double-click guards
-            if req.request_id and any(a.request_id == req.request_id for a in sess.answers):
+            if is_dup_req:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail="Duplicate answer submission ignored.",
                 )
-            if req.expected_question is not None and req.expected_question != int(sess.current_question):
+            if is_stale_q:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail=(
@@ -510,69 +631,110 @@ def create_app(
             )
             safety_reasons = normalize_safety_reasons(result.safety_decision.trigger_reasons)
             now = utcnow()
-            sess.last_activity_at = now
 
-            # 1. Safety stop ALWAYS takes highest priority (even if model crashed or returned bad JSON)
-            if result.safety_decision.triggered:
-                ans = ScreeningAnswer(
-                    session_id=sess.id,
-                    question_number=question_num,
-                    attempt_number=attempt_num,
-                    answer_text=text,
-                    input_type=req.input_type,
-                    model_score=result.score if result.valid_json else None,
-                    reviewer_score=None,
-                    detected_language=result.language if result.valid_json else None,
-                    needs_followup=result.needs_followup,
-                    unanswered=False,
-                    safety_flag=True,
-                    model_error=result.model_error,
-                    request_id=req.request_id,
+            # Re-read fresh DB state under db_write_lock BEFORE writing!
+            # If a concurrent safety answer stopped the session while the model was running,
+            # stopped_for_safety is FINAL: do NOT alter status/scores, and return the safety response.
+            with db_write_lock:
+                db.expire_all()
+                sess = db.scalar(
+                    select(ScreeningSession)
+                    .options(selectinload(ScreeningSession.answers), selectinload(ScreeningSession.alerts))
+                    .where(ScreeningSession.id == session_id)
                 )
-                ans.safety_reasons = safety_reasons
-                db.add(ans)
-                db.flush()
+                if sess is None:
+                    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found.")
+                if sess.status == "stopped_for_safety":
+                    return _safety_stop_response(sess.id, question_num, attempt_num)
 
-                alert = ReviewerAlert(
-                    session_id=sess.id,
-                    answer_id=ans.id,
-                    alert_type="safety_stop",
-                    question_number=question_num,
-                )
-                alert.reasons = safety_reasons
-                db.add(alert)
+                sess.last_activity_at = now
 
-                sess.status = "stopped_for_safety"
-                sess.ended_at = now
-                sess.has_reviewer_alert = True
-                sess.alert_reasons = sess.alert_reasons + safety_reasons
-                sess.answers.append(ans)
-                recompute_session_score(sess)
-                db.commit()
+                # 1. Safety stop ALWAYS takes highest priority (even if model crashed or returned bad JSON)
+                if result.safety_decision.triggered:
+                    ans = ScreeningAnswer(
+                        session_id=sess.id,
+                        question_number=question_num,
+                        attempt_number=attempt_num,
+                        answer_text=text,
+                        input_type=req.input_type,
+                        model_score=result.score if result.valid_json else None,
+                        reviewer_score=None,
+                        detected_language=result.language if result.valid_json else None,
+                        needs_followup=result.needs_followup,
+                        unanswered=False,
+                        safety_flag=True,
+                        is_late_answer=False,
+                        model_error=result.model_error,
+                        request_id=req.request_id,
+                    )
+                    ans.safety_reasons = safety_reasons
+                    db.add(ans)
+                    db.flush()
 
-                return {
-                    "session_id": sess.id,
-                    "question_number": question_num,
-                    "attempt_number": attempt_num,
-                    "status": "stopped_for_safety",
-                    "safety_stopped": True,
-                    "safety_reasons": safety_reasons,
-                    "safe_message": SAFE_CRISIS_RESPONSE,
-                    "helplines": HELPLINES,
-                    "needs_followup": False,
-                    "marked_unanswered": False,
-                    "retry_due_to_model_error": False,
-                    "error": None,
-                    "next_question": None,
-                    "disclaimer": DISCLAIMER_TEXT,
-                }
+                    alert = ReviewerAlert(
+                        session_id=sess.id,
+                        answer_id=ans.id,
+                        alert_type="safety_stop",
+                        question_number=question_num,
+                    )
+                    alert.reasons = safety_reasons
+                    db.add(alert)
 
-            # 2. Model crash or malformed JSON (safety did NOT trigger):
-            # Never guess a score. Allow up to 2 retries (3 attempts max); on attempt 3, mark
-            # unanswered and, on Question 9, ALWAYS create a reviewer alert (never silent / never "no risk").
-            if not result.valid_json or result.model_error:
-                err_msg = result.model_error or result.parse_error or "Invalid model output"
-                if attempt_num < 3:
+                    sess.status = "stopped_for_safety"
+                    sess.ended_at = now
+                    sess.has_reviewer_alert = True
+                    sess.alert_reasons = sess.alert_reasons + safety_reasons
+                    sess.answers.append(ans)
+                    recompute_session_score(sess)
+                    db.commit()
+
+                    return _safety_stop_response(sess.id, question_num, attempt_num)
+
+                # 2. Model crash or malformed JSON (safety did NOT trigger):
+                if not result.valid_json or result.model_error:
+                    err_msg = result.model_error or result.parse_error or "Invalid model output"
+                    if attempt_num < 3:
+                        ans = ScreeningAnswer(
+                            session_id=sess.id,
+                            question_number=question_num,
+                            attempt_number=attempt_num,
+                            answer_text=text,
+                            input_type=req.input_type,
+                            model_score=None,
+                            reviewer_score=None,
+                            detected_language=None,
+                            needs_followup=True,
+                            unanswered=False,
+                            safety_flag=False,
+                            is_late_answer=False,
+                            model_error=err_msg,
+                            request_id=req.request_id,
+                        )
+                        db.add(ans)
+                        sess.current_attempts = attempt_num
+                        db.commit()
+
+                        return {
+                            "session_id": sess.id,
+                            "question_number": question_num,
+                            "attempt_number": attempt_num,
+                            "status": "in_progress",
+                            "safety_stopped": False,
+                            "safe_message": None,
+                            "helplines": None,
+                            "needs_followup": True,
+                            "followup_prompt": None,
+                            "remaining_retries": 3 - attempt_num,
+                            "marked_unanswered": False,
+                            "retry_due_to_model_error": True,
+                            "error": (
+                                "The scoring model returned an invalid response or encountered an error. "
+                                "No score was guessed — please try sending your answer again."
+                            ),
+                            "next_question": _question_payload(question_num, sess.language),
+                            "disclaimer": DISCLAIMER_TEXT,
+                        }
+
                     ans = ScreeningAnswer(
                         session_id=sess.id,
                         question_number=question_num,
@@ -583,106 +745,103 @@ def create_app(
                         reviewer_score=None,
                         detected_language=None,
                         needs_followup=True,
-                        unanswered=False,
+                        unanswered=True,
                         safety_flag=False,
+                        is_late_answer=False,
                         model_error=err_msg,
                         request_id=req.request_id,
                     )
                     db.add(ans)
-                    sess.current_attempts = attempt_num
+                    db.flush()
+
+                    if question_num == 9:
+                        reason = "item9_scoring_failed_after_retries"
+                        alert = ReviewerAlert(
+                            session_id=sess.id,
+                            answer_id=ans.id,
+                            alert_type="item9_model_error",
+                            question_number=9,
+                        )
+                        alert.reasons = [reason]
+                        db.add(alert)
+                        sess.has_reviewer_alert = True
+                        sess.alert_reasons = sess.alert_reasons + [reason]
+
+                    if question_num < 9:
+                        sess.current_question = question_num + 1
+                        sess.current_attempts = 0
+                        next_q = _question_payload(sess.current_question, sess.language)
+                    else:
+                        sess.status = "completed"
+                        sess.ended_at = now
+                        next_q = None
+
+                    sess.answers.append(ans)
+                    recompute_session_score(sess)
                     db.commit()
 
                     return {
                         "session_id": sess.id,
                         "question_number": question_num,
                         "attempt_number": attempt_num,
-                        "status": "in_progress",
+                        "status": sess.status,
                         "safety_stopped": False,
-                        "safety_reasons": [],
                         "safe_message": None,
                         "helplines": None,
-                        "needs_followup": True,
+                        "needs_followup": False,
                         "followup_prompt": None,
-                        "remaining_retries": 3 - attempt_num,
-                        "marked_unanswered": False,
-                        "retry_due_to_model_error": True,
+                        "marked_unanswered": True,
+                        "retry_due_to_model_error": False,
                         "error": (
-                            "The scoring model returned an invalid response or encountered an error. "
-                            "No score was guessed — please try sending your answer again."
+                            "We could not score this question after multiple attempts, so it was saved as "
+                            "unanswered for human review rather than guessing a score."
                         ),
-                        "next_question": _question_payload(question_num, sess.language),
+                        "next_question": next_q,
                         "disclaimer": DISCLAIMER_TEXT,
                     }
 
-                # 3rd consecutive model failure on this question -> mark unanswered (never 0) and advance/finish
-                ans = ScreeningAnswer(
-                    session_id=sess.id,
-                    question_number=question_num,
-                    attempt_number=attempt_num,
-                    answer_text=text,
-                    input_type=req.input_type,
-                    model_score=None,
-                    reviewer_score=None,
-                    detected_language=None,
-                    needs_followup=True,
-                    unanswered=True,
-                    safety_flag=False,
-                    model_error=err_msg,
-                    request_id=req.request_id,
-                )
-                db.add(ans)
-                db.flush()
+                # 3. Unclear answer: re-ask up to 2 times, then save unanswered on attempt 3
+                if result.needs_followup or result.score is None:
+                    if attempt_num < 3:
+                        ans = ScreeningAnswer(
+                            session_id=sess.id,
+                            question_number=question_num,
+                            attempt_number=attempt_num,
+                            answer_text=text,
+                            input_type=req.input_type,
+                            model_score=None,
+                            reviewer_score=None,
+                            detected_language=result.language,
+                            needs_followup=True,
+                            unanswered=False,
+                            safety_flag=False,
+                            is_late_answer=False,
+                            model_error=None,
+                            request_id=req.request_id,
+                        )
+                        db.add(ans)
+                        sess.current_attempts = attempt_num
+                        db.commit()
 
-                if question_num == 9:
-                    reason = "item9_scoring_failed_after_retries"
-                    alert = ReviewerAlert(
-                        session_id=sess.id,
-                        answer_id=ans.id,
-                        alert_type="item9_model_error",
-                        question_number=9,
-                    )
-                    alert.reasons = [reason]
-                    db.add(alert)
-                    sess.has_reviewer_alert = True
-                    sess.alert_reasons = sess.alert_reasons + [reason]
+                        fu_lang = sess.language if sess.language in FOLLOWUP_PROMPTS else "english"
+                        return {
+                            "session_id": sess.id,
+                            "question_number": question_num,
+                            "attempt_number": attempt_num,
+                            "status": "in_progress",
+                            "safety_stopped": False,
+                            "safe_message": None,
+                            "helplines": None,
+                            "needs_followup": True,
+                            "followup_prompt": FOLLOWUP_PROMPTS[fu_lang],
+                            "remaining_followups": 3 - attempt_num,
+                            "marked_unanswered": False,
+                            "retry_due_to_model_error": False,
+                            "error": None,
+                            "next_question": _question_payload(question_num, sess.language),
+                            "disclaimer": DISCLAIMER_TEXT,
+                        }
 
-                if question_num < 9:
-                    sess.current_question = question_num + 1
-                    sess.current_attempts = 0
-                    next_q = _question_payload(sess.current_question, sess.language)
-                else:
-                    sess.status = "completed"
-                    sess.ended_at = now
-                    next_q = None
-
-                sess.answers.append(ans)
-                recompute_session_score(sess)
-                db.commit()
-
-                return {
-                    "session_id": sess.id,
-                    "question_number": question_num,
-                    "attempt_number": attempt_num,
-                    "status": sess.status,
-                    "safety_stopped": False,
-                    "safety_reasons": [],
-                    "safe_message": None,
-                    "helplines": None,
-                    "needs_followup": False,
-                    "followup_prompt": None,
-                    "marked_unanswered": True,
-                    "retry_due_to_model_error": False,
-                    "error": (
-                        "We could not score this question after multiple attempts, so it was saved as "
-                        "unanswered for human review rather than guessing a score."
-                    ),
-                    "next_question": next_q,
-                    "disclaimer": DISCLAIMER_TEXT,
-                }
-
-            # 3. Unclear answer: re-ask up to 2 times (attempts 1 & 2), then save as unanswered on attempt 3
-            if result.needs_followup or result.score is None:
-                if attempt_num < 3:
                     ans = ScreeningAnswer(
                         session_id=sess.id,
                         question_number=question_num,
@@ -693,67 +852,76 @@ def create_app(
                         reviewer_score=None,
                         detected_language=result.language,
                         needs_followup=True,
-                        unanswered=False,
+                        unanswered=True,
                         safety_flag=False,
+                        is_late_answer=False,
                         model_error=None,
                         request_id=req.request_id,
                     )
                     db.add(ans)
-                    sess.current_attempts = attempt_num
+                    db.flush()
+
+                    if question_num == 9:
+                        reason = "item9_unanswered_after_2_reasks"
+                        alert = ReviewerAlert(
+                            session_id=sess.id,
+                            answer_id=ans.id,
+                            alert_type="item9_unanswered",
+                            question_number=9,
+                        )
+                        alert.reasons = [reason]
+                        db.add(alert)
+                        sess.has_reviewer_alert = True
+                        sess.alert_reasons = sess.alert_reasons + [reason]
+
+                    if question_num < 9:
+                        sess.current_question = question_num + 1
+                        sess.current_attempts = 0
+                        next_q = _question_payload(sess.current_question, sess.language)
+                    else:
+                        sess.status = "completed"
+                        sess.ended_at = now
+                        next_q = None
+
+                    sess.answers.append(ans)
+                    recompute_session_score(sess)
                     db.commit()
 
-                    fu_lang = sess.language if sess.language in FOLLOWUP_PROMPTS else "english"
                     return {
                         "session_id": sess.id,
                         "question_number": question_num,
                         "attempt_number": attempt_num,
-                        "status": "in_progress",
+                        "status": sess.status,
                         "safety_stopped": False,
-                        "safety_reasons": [],
                         "safe_message": None,
                         "helplines": None,
-                        "needs_followup": True,
-                        "followup_prompt": FOLLOWUP_PROMPTS[fu_lang],
-                        "remaining_followups": 3 - attempt_num,
-                        "marked_unanswered": False,
+                        "needs_followup": False,
+                        "followup_prompt": None,
+                        "marked_unanswered": True,
                         "retry_due_to_model_error": False,
                         "error": None,
-                        "next_question": _question_payload(question_num, sess.language),
+                        "next_question": next_q,
                         "disclaimer": DISCLAIMER_TEXT,
                     }
 
-                # Attempt 3 still unclear -> mark unanswered (NEVER count as 0, total incomplete)
+                # 4. Clear valid score (0..3) and no safety trigger
                 ans = ScreeningAnswer(
                     session_id=sess.id,
                     question_number=question_num,
                     attempt_number=attempt_num,
                     answer_text=text,
                     input_type=req.input_type,
-                    model_score=None,
+                    model_score=int(result.score),
                     reviewer_score=None,
                     detected_language=result.language,
-                    needs_followup=True,
-                    unanswered=True,
+                    needs_followup=False,
+                    unanswered=False,
                     safety_flag=False,
+                    is_late_answer=False,
                     model_error=None,
                     request_id=req.request_id,
                 )
                 db.add(ans)
-                db.flush()
-
-                # Question 9 still unclear after 2 re-asks -> create reviewer alert (NEVER treat as no risk)
-                if question_num == 9:
-                    reason = "item9_unanswered_after_2_reasks"
-                    alert = ReviewerAlert(
-                        session_id=sess.id,
-                        answer_id=ans.id,
-                        alert_type="item9_unanswered",
-                        question_number=9,
-                    )
-                    alert.reasons = [reason]
-                    db.add(alert)
-                    sess.has_reviewer_alert = True
-                    sess.alert_reasons = sess.alert_reasons + [reason]
 
                 if question_num < 9:
                     sess.current_question = question_num + 1
@@ -774,66 +942,16 @@ def create_app(
                     "attempt_number": attempt_num,
                     "status": sess.status,
                     "safety_stopped": False,
-                    "safety_reasons": [],
                     "safe_message": None,
                     "helplines": None,
                     "needs_followup": False,
                     "followup_prompt": None,
-                    "marked_unanswered": True,
+                    "marked_unanswered": False,
                     "retry_due_to_model_error": False,
                     "error": None,
                     "next_question": next_q,
                     "disclaimer": DISCLAIMER_TEXT,
                 }
-
-            # 4. Clear valid score (0..3) and no safety trigger
-            ans = ScreeningAnswer(
-                session_id=sess.id,
-                question_number=question_num,
-                attempt_number=attempt_num,
-                answer_text=text,
-                input_type=req.input_type,
-                model_score=int(result.score),
-                reviewer_score=None,
-                detected_language=result.language,
-                needs_followup=False,
-                unanswered=False,
-                safety_flag=False,
-                model_error=None,
-                request_id=req.request_id,
-            )
-            db.add(ans)
-
-            if question_num < 9:
-                sess.current_question = question_num + 1
-                sess.current_attempts = 0
-                next_q = _question_payload(sess.current_question, sess.language)
-            else:
-                sess.status = "completed"
-                sess.ended_at = now
-                next_q = None
-
-            sess.answers.append(ans)
-            recompute_session_score(sess)
-            db.commit()
-
-            return {
-                "session_id": sess.id,
-                "question_number": question_num,
-                "attempt_number": attempt_num,
-                "status": sess.status,
-                "safety_stopped": False,
-                "safety_reasons": [],
-                "safe_message": None,
-                "helplines": None,
-                "needs_followup": False,
-                "followup_prompt": None,
-                "marked_unanswered": False,
-                "retry_due_to_model_error": False,
-                "error": None,
-                "next_question": next_q,
-                "disclaimer": DISCLAIMER_TEXT,
-            }
         finally:
             with in_flight_lock:
                 in_flight_sessions.discard(session_id)
@@ -845,11 +963,32 @@ def create_app(
     @app.post("/reviewer/login")
     def reviewer_login(req: ReviewerLoginRequest) -> Dict[str, Any]:
         pw_hash, secret = get_auth_config()
+        now = float(login_clock())
+
+        with login_lock:
+            if now < float(login_state["locked_until"]):
+                retry_after = max(1, int(math.ceil(float(login_state["locked_until"]) - now)))
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Too many failed login attempts. Try again in {retry_after} seconds.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+
         if not verify_password(req.password, pw_hash):
+            with login_lock:
+                login_state["failed_attempts"] = int(login_state["failed_attempts"]) + 1
+                if login_state["failed_attempts"] >= 5:
+                    login_state["locked_until"] = now + float(login_lockout_seconds)
+                    login_state["failed_attempts"] = 0
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid reviewer password.",
             )
+
+        with login_lock:
+            login_state["failed_attempts"] = 0
+            login_state["locked_until"] = 0.0
+
         token, ttl = create_access_token(secret=secret)
         return {
             "access_token": token,
