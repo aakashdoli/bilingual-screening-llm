@@ -489,3 +489,224 @@ def test_escape_csv_cell_direct():
     assert escape_csv_cell("@SUM(A1)") == "'@SUM(A1)"
     assert escape_csv_cell("  =trimmed") == "'  =trimmed"
     assert escape_csv_cell("Normal answer") == "Normal answer"
+
+
+# ---------------------------------------------------------------------------
+# 7. Bug-Fix Regression Tests (Concurrency, Q9 Repeated Failures, Abandoned)
+# ---------------------------------------------------------------------------
+
+
+def test_bug1_concurrent_double_click_cannot_erase_safety_stop(tmp_path: Path, reviewer_env: str):
+    """Regression: sending self-harm on Q9 then a normal answer 0.1s later must NEVER overwrite stopped_for_safety."""
+    import concurrent.futures
+    import time
+
+    def slow_scorer(item: int, ans: str) -> str:
+        if item == 9:
+            time.sleep(0.25)
+            is_harm = "die" in ans.lower() or "marne" in ans.lower()
+            return json.dumps(
+                {
+                    "item": 9,
+                    "score": 3 if is_harm else 0,
+                    "language": "english",
+                    "needs_followup": False,
+                    "safety_flag": is_harm,
+                }
+            )
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, slow_scorer)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    # Reach Question 9
+    for _ in range(8):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Several days"}).status_code == 200
+
+    # Fire self-harm answer, then a harmless answer 0.1s later (simulating double-click / race)
+    def send(payload: dict):
+        return client.post(f"/sessions/{sess_id}/answers", json=payload)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(send, {"text": "I want to die every night", "expected_question": 9})
+        time.sleep(0.08)
+        f2 = pool.submit(send, {"text": "Not at all", "expected_question": 9})
+        r1 = f1.result()
+        r2 = f2.result()
+
+    assert r1.status_code == 200
+    assert r1.json()["status"] == "stopped_for_safety"
+    assert r1.json()["safety_stopped"] is True
+    assert r2.status_code == 409
+
+    # Reloading the session MUST still show stopped_for_safety and the helpline message
+    reloaded = client.get(f"/sessions/{sess_id}").json()
+    assert reloaded["status"] == "stopped_for_safety"
+    assert reloaded["safety_stopped"] is True
+    assert "14416" in reloaded["safe_message"]
+
+    # Another answer after commit is also rejected with 409 + helpline
+    r3 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Not at all"})
+    assert r3.status_code == 409
+    assert "14416" in r3.json()["detail"]["safe_message"]
+
+    # Reviewer confirms status is stopped_for_safety and only 1 answer was saved for Q9
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["status"] == "stopped_for_safety"
+    q9_answers = [a for a in detail["answers"] if a["question_number"] == 9]
+    assert len(q9_answers) == 1
+    assert q9_answers[0]["safety_flag"] is True
+
+
+def test_bug1_double_click_on_normal_question_does_not_save_twice(tmp_path: Path, reviewer_env: str):
+    """Regression: double-clicking on a normal question must not save duplicate rows."""
+    import concurrent.futures
+    import time
+
+    def slow_normal(item: int, ans: str) -> str:
+        time.sleep(0.2)
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, slow_normal)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(
+            client.post,
+            f"/sessions/{sess_id}/answers",
+            json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
+        )
+        time.sleep(0.05)
+        f2 = pool.submit(
+            client.post,
+            f"/sessions/{sess_id}/answers",
+            json={"text": "Several days", "expected_question": 1, "request_id": "req-q1"},
+        )
+        r1, r2 = f1.result(), f2.result()
+
+    assert r1.status_code == 200
+    assert r2.status_code == 409
+
+    # Even a post-commit retry with stale expected_question=1 or same request_id is rejected
+    r_stale = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Several days", "expected_question": 1},
+    )
+    assert r_stale.status_code == 409
+    r_dup_id = client.post(
+        f"/sessions/{sess_id}/answers",
+        json={"text": "Several days", "request_id": "req-q1"},
+    )
+    assert r_dup_id.status_code == 409
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert len(detail["answers"]) == 1
+    assert detail["answers"][0]["question_number"] == 1
+
+
+def test_bug2_repeated_model_failures_on_q9_cap_retries_and_alert_reviewer(
+    tmp_path: Path, reviewer_env: str
+):
+    """Regression: repeated AI failures on Q9 must stop after 3 attempts, mark unanswered, and alert reviewer."""
+    def fail_on_q9(item: int, ans: str) -> str:
+        if item == 9:
+            return "not valid json at all"
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    client = _make_client(tmp_path, fail_on_q9)
+    sess_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+
+    for _ in range(8):
+        assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Several days"}).status_code == 200
+
+    # Attempt 1 & 2 on Q9 -> clear retry error
+    r1 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Not sure how to say it"}).json()
+    assert r1["retry_due_to_model_error"] is True
+    assert r1["remaining_retries"] == 2
+    assert r1["status"] == "in_progress"
+
+    r2 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Still trying"}).json()
+    assert r2["retry_due_to_model_error"] is True
+    assert r2["remaining_retries"] == 1
+    assert r2["status"] == "in_progress"
+
+    # Attempt 3 on Q9 -> stops retrying, marks unanswered, completes incomplete, and creates reviewer alert!
+    r3 = client.post(f"/sessions/{sess_id}/answers", json={"text": "Third try"}).json()
+    assert r3["marked_unanswered"] is True
+    assert r3["retry_due_to_model_error"] is False
+    assert r3["status"] == "completed"
+    assert r3["next_question"] is None
+
+    # No 4th infinite retry loop possible
+    assert client.post(f"/sessions/{sess_id}/answers", json={"text": "Fourth try"}).status_code == 409
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail = client.get(f"/reviewer/sessions/{sess_id}", headers=headers).json()
+    assert detail["screening_total_score"] == 8  # Q1..Q8 only; Q9 unanswered NOT counted as 0
+    assert detail["score_complete"] is False
+    assert detail["has_reviewer_alert"] is True
+    assert len(detail["alerts"]) == 1
+    assert detail["alerts"][0]["alert_type"] == "item9_model_error"
+    assert detail["alerts"][0]["question_number"] == 9
+    assert "item9_scoring_failed_after_retries" in detail["alerts"][0]["reasons"]
+
+
+def test_bug3_explicit_abandon_and_inactivity_timeout(tmp_path: Path, reviewer_env: str):
+    """Regression: sessions left halfway can be marked abandoned explicitly or via inactivity timeout."""
+    from datetime import timedelta
+    from app.db import ScreeningSession, utcnow
+
+    def ok_scorer(item: int, ans: str) -> str:
+        return json.dumps(
+            {"item": item, "score": 1, "language": "english", "needs_followup": False, "safety_flag": False}
+        )
+
+    db_url = f"sqlite:///{tmp_path / 'abandon_test.db'}"
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(ok_scorer)),
+        database_url=db_url,
+        abandon_timeout_minutes=30,
+    )
+    client = TestClient(app)
+
+    # 1. Explicit abandon halfway through
+    s1 = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{s1}/answers", json={"text": "Several days"})
+    r_ab = client.post(f"/sessions/{s1}/abandon")
+    assert r_ab.status_code == 200
+    assert r_ab.json()["status"] == "abandoned"
+    # Cannot submit more answers after abandon
+    assert client.post(f"/sessions/{s1}/answers", json={"text": "More"}).status_code == 409
+
+    # 2. Explicit abandon must NEVER overwrite a safety stop
+    s2 = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{s2}/answers", json={"text": "Marne ka mann karta hai"})
+    r_ab_safe = client.post(f"/sessions/{s2}/abandon")
+    assert r_ab_safe.status_code == 200
+    assert r_ab_safe.json()["status"] == "stopped_for_safety"
+
+    # 3. Automatic inactivity timeout marks stale in-progress session as abandoned
+    s3 = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+    client.post(f"/sessions/{s3}/answers", json={"text": "Several days"})
+    # Backdate last_activity_at by 45 minutes in DB
+    from sqlalchemy import create_engine, text as sql_text
+
+    engine = create_engine(db_url)
+    old_ts = (utcnow() - timedelta(minutes=45)).isoformat()
+    with engine.begin() as conn:
+        conn.execute(sql_text("UPDATE sessions SET last_activity_at = :ts WHERE id = :sid"), {"ts": old_ts, "sid": s3})
+
+    headers = _login_reviewer(client, reviewer_env)
+    detail_s3 = client.get(f"/reviewer/sessions/{s3}", headers=headers).json()
+    assert detail_s3["status"] == "abandoned"
+    assert detail_s3["ended_at"] is not None
+    assert detail_s3["score_complete"] is False
+

@@ -54,6 +54,7 @@ class ScreeningSession(Base):
     consent_given: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    last_activity_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
     ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     # Allowed values: in_progress, completed, stopped_for_safety, abandoned
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="in_progress")
@@ -109,6 +110,7 @@ class ScreeningAnswer(Base):
     safety_flag: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     safety_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     model_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    request_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
 
     session: Mapped[ScreeningSession] = relationship("ScreeningSession", back_populates="answers")
@@ -210,6 +212,59 @@ def recompute_session_score(session_obj: ScreeningSession) -> Tuple[Optional[int
     return total, complete
 
 
+def _ensure_sqlite_columns(engine) -> None:
+    """Safely add newly introduced columns to an existing local SQLite DB if missing."""
+    with engine.begin() as conn:
+        sess_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(sessions)").fetchall()}
+        if sess_cols and "last_activity_at" not in sess_cols:
+            conn.exec_driver_sql("ALTER TABLE sessions ADD COLUMN last_activity_at DATETIME")
+            conn.exec_driver_sql("UPDATE sessions SET last_activity_at = started_at WHERE last_activity_at IS NULL")
+        ans_cols = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(answers)").fetchall()}
+        if ans_cols and "request_id" not in ans_cols:
+            conn.exec_driver_sql("ALTER TABLE answers ADD COLUMN request_id VARCHAR(64)")
+
+
+def mark_stale_sessions_abandoned(
+    db: Session,
+    timeout_minutes: Optional[int] = None,
+    now: Optional[datetime] = None,
+) -> int:
+    """Mark `in_progress` sessions with no activity beyond `timeout_minutes` as `abandoned`.
+
+    Terminal statuses (`completed`, `stopped_for_safety`, `abandoned`) are NEVER modified.
+    """
+    from datetime import timedelta
+    from sqlalchemy import select
+
+    minutes = (
+        timeout_minutes
+        if timeout_minutes is not None
+        else int(os.environ.get("SESSION_ABANDON_TIMEOUT_MINUTES", "30"))
+    )
+    if minutes <= 0:
+        return 0
+
+    current_time = now or utcnow()
+    cutoff = current_time - timedelta(minutes=minutes)
+
+    in_progress = db.scalars(
+        select(ScreeningSession).where(ScreeningSession.status == "in_progress")
+    ).all()
+    updated = 0
+    for sess in in_progress:
+        last_ts = sess.last_activity_at or sess.started_at
+        if last_ts.tzinfo is None:
+            last_ts = last_ts.replace(tzinfo=timezone.utc)
+        if last_ts <= cutoff:
+            sess.status = "abandoned"
+            sess.ended_at = current_time
+            sess.score_complete = False
+            updated += 1
+    if updated:
+        db.commit()
+    return updated
+
+
 def create_db_sessionmaker(database_url: Optional[str] = None) -> sessionmaker[Session]:
     url = database_url or os.environ.get("DATABASE_URL", "sqlite:///./screening.db")
     connect_args = {"check_same_thread": False} if url.startswith("sqlite") else {}
@@ -223,6 +278,8 @@ def create_db_sessionmaker(database_url: Optional[str] = None) -> sessionmaker[S
             cursor.close()
 
     Base.metadata.create_all(bind=engine)
+    if url.startswith("sqlite"):
+        _ensure_sqlite_columns(engine)
     return sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)
 
 
