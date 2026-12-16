@@ -19,6 +19,7 @@ export interface UIStrings {
 
   progressText: (item: number, total: number) => string;
   progressAria: (item: number, total: number) => string;
+  hinglishNotValidatedBadge: string;
   exitWithoutFinishing: string;
   replayQuestion: string;
   stopSpeaking: string;
@@ -107,6 +108,7 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
 
     progressText: (item, total) => `${item} of ${total}`,
     progressAria: (item, total) => `Question ${item} of ${total}`,
+    hinglishNotValidatedBadge: "Hinglish wording (not validated)",
     exitWithoutFinishing: "Exit without finishing",
     replayQuestion: "Replay question",
     stopSpeaking: "Stop speaking",
@@ -209,6 +211,7 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
 
     progressText: (item, total) => `${total} में से ${item}`,
     progressAria: (item, total) => `सवाल ${total} में से ${item}`,
+    hinglishNotValidatedBadge: "हिंग्लिश शब्दावली (प्रमाणित नहीं / not validated)",
     exitWithoutFinishing: "पूरा किए बिना बाहर निकलें",
     replayQuestion: "सवाल फिर से सुनें",
     stopSpeaking: "बोलना रोकें",
@@ -313,6 +316,7 @@ export const TRANSLATIONS: Record<ScreeningLanguage, UIStrings> = {
 
     progressText: (item, total) => `${total} mein se ${item}`,
     progressAria: (item, total) => `Sawal ${total} mein se ${item}`,
+    hinglishNotValidatedBadge: "Hinglish wording (not validated — pramanit nahi)",
     exitWithoutFinishing: "Poora kiye bina bahar niklein",
     replayQuestion: "Sawal phir se sunein",
     stopSpeaking: "Bolna rokein",

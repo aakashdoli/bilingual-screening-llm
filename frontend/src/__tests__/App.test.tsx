@@ -667,9 +667,15 @@ describe("Bilingual Screening Frontend (Phase 3 + Part A Fixes)", () => {
           question: {
             item: 1,
             total_questions: 9,
-            text: "Pichle 2 hafton mein, aapko cheezein karne mein kam interest kitni baar laga hai?",
-            speak_text: "पिछले 2 हफ्तों में, आपको कामों में कम रुचि या आनंद कितनी बार महसूस हुआ है?",
+            opening_line:
+              "Pichle 2 saptahon mein, aap in samasyaon mein se kisi se bhi kitni baar pareshan rahe/rahi hain?",
+            item_text: "Kuch karne mein bahut kam dilchaspi ya maza aana",
+            text: "Pichle 2 saptahon mein, aap in samasyaon mein se kisi se bhi kitni baar pareshan rahe/rahi hain?\nKuch karne mein bahut kam dilchaspi ya maza aana",
+            speak_text:
+              "पिछले 2 सप्ताहों में, आप इन समस्याओं में से किसी से भी कितनी बार परेशान रहे/रही हैं? कुछ करने में बहुत कम दिलचस्पी या मज़ा आना",
             speak_lang: "hi-IN",
+            is_validated: false,
+            validation_note: "Not validated — Romanized version of the published Hindi PHQ-9 wording.",
           },
           safety_stopped: false,
           safe_message: null,
@@ -686,19 +692,23 @@ describe("Bilingual Screening Frontend (Phase 3 + Part A Fixes)", () => {
     await user.click(screen.getByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: /Screening Shuru Karein/i }));
 
-    // Roman Hinglish text is shown, and because no Hindi voice is installed, notice appears and speak() was NOT called
+    // Roman Hinglish opening line + exact item + "not validated" badge are shown;
+    // because no Hindi voice is installed, notice appears and speak() was NOT called
     await waitFor(() =>
-      expect(screen.getByText(/Pichle 2 hafton mein, aapko cheezein karne mein/i)).toBeInTheDocument()
+      expect(screen.getByText(/Kuch karne mein bahut kam dilchaspi ya maza aana/i)).toBeInTheDocument()
     );
+    expect(screen.getByText(/Pichle 2 saptahon mein, aap in samasyaon/i)).toBeInTheDocument();
+    expect(screen.getByText(/not validated/i)).toBeInTheDocument();
     expect(screen.getByText(/Hindi voice installed nahi hai/i)).toBeInTheDocument();
     expect(spokenUtterances).toHaveLength(0);
 
-    // Now install a hi-IN voice and click Replay -> speaks Devanagari speak_text with hi-IN!
+    // Now install a hi-IN voice and click Replay -> speaks BOTH opening line AND exact published Hindi item aloud!
     voicesList.push({ lang: "hi-IN", name: "Lekha" } as SpeechSynthesisVoice);
     await user.click(screen.getByRole("button", { name: /Sawal phir se sunein/i }));
     expect(spokenUtterances).toHaveLength(1);
     expect(spokenUtterances[0].lang).toBe("hi-IN");
-    expect(spokenUtterances[0].text).toContain("पिछले 2 हफ्तों में");
+    expect(spokenUtterances[0].text).toContain("पिछले 2 सप्ताहों में");
+    expect(spokenUtterances[0].text).toContain("कुछ करने में बहुत कम दिलचस्पी या मज़ा आना");
   });
 
   it("records voice, shows editable transcript without auto-sending, and handles raw safety stop + repeated text + mic denial", async () => {

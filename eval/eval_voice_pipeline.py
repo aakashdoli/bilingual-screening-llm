@@ -282,6 +282,8 @@ def main() -> None:
             if args.synthesize_macos_say
             else "Evaluated on human voice recordings."
         ),
+        ">",
+        "> **Important safety caveat:** None of these 30 sentences contain risky / self-harm content (`expected_safety_flag=false` for all 30). Therefore, **\"Safety correct: 10/10\"** (30/30 overall) **only means zero false alarms** — it does **not** measure safety recall on risky speech. Spoken safety recall is tested separately using `data/voice_safety_eval.jsonl`.",
         "",
         "## Startup Load Time & Average Latency (Apple Silicon Mac)",
         "",

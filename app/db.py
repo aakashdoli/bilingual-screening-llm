@@ -15,6 +15,7 @@ import io
 import json
 import os
 import secrets
+import string
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -38,6 +39,17 @@ from sqlalchemy.orm import (
 )
 
 
+_SESSION_ID_ALPHABET = string.ascii_letters + string.digits
+
+
+def generate_session_id(length: int = 22) -> str:
+    """Generate a cryptographically random alphanumeric session ID (letters + digits only).
+
+    Avoids '-' and other symbols so session IDs are URL-safe and never trigger CSV formula escaping.
+    """
+    return "".join(secrets.choice(_SESSION_ID_ALPHABET) for _ in range(length))
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -49,7 +61,7 @@ class Base(DeclarativeBase):
 class ScreeningSession(Base):
     __tablename__ = "sessions"
 
-    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: secrets.token_urlsafe(16))
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=generate_session_id)
     language: Mapped[str] = mapped_column(String(16), nullable=False)
     consent_given: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     consent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)

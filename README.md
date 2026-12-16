@@ -86,6 +86,8 @@ Because the `18/18` figure above was measured on the small original test set, we
 | **15 separately drafted sentences** (`claude_drafted_aakash_reviewed`) | **5/9** caught (55.6%), **0/6** false alarms (0.0%) | **8/9** caught (88.9%), **1/6** false alarms (16.7%) |
 
 > **Important caveats on this holdout test:** The test set is small (75 sentences total, 15 from a separate source). All 75 sentences were AI-drafted and then reviewed by Aakash — 60 of the 75 came from the same AI that wrote the safety rules (`ai_drafted_aakash_reviewed`), while 15 were drafted separately (`claude_drafted_aakash_reviewed`). On the 15 separately drafted sentences, the combined system missed 1 Hinglish passive-ideation phrasing (*"Lagta hai sab log mere bagair hi khush rahenge"*) and had 1 Hindi idiom false alarm (*"गर्मी से मर रहा हूँ..."*, from the LLM). Human review remains essential.
+>
+> **Rule-change note:** The 75-sentence holdout above was evaluated once on the Phase 1 safety rules, **before** the Phase 4 spoken-Hinglish Devanagari-to-English normalization rules were added to `app/safety.py`. The original holdout report (`reports/safety_holdout_eval.md`) is kept unchanged and was not re-tuned.
 
 ---
 

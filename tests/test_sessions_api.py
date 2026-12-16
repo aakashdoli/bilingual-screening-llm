@@ -155,7 +155,7 @@ def test_session_requires_consent_and_rejects_pii_fields(tmp_path: Path):
     assert body["status"] == "in_progress"
     assert body["current_question"] == 1
     assert body["question"]["speak_lang"] == "hi-IN"
-    assert "पिछले 2 हफ्तों" in body["question"]["speak_text"]
+    assert "पिछले 2 सप्ताहों" in body["question"]["speak_text"]
     assert "score" not in body
 
 
@@ -1180,6 +1180,99 @@ def test_phase4_preload_models_once_at_startup(tmp_path: Path):
     with TestClient(app) as client:
         assert client.get("/health").status_code == 200
     assert calls == ["llm", "stt"]
+
+
+# ---------------------------------------------------------------------------
+# 11. Phase 4 Fixes (Part A): Alphanumeric Session IDs, Published Hindi PHQ-9,
+#     Spoken Devanagari-English Safety in /transcribe and /answers
+# ---------------------------------------------------------------------------
+
+
+def test_session_ids_are_strictly_alphanumeric_and_csv_safe(tmp_path: Path):
+    """Session IDs must contain only ASCII letters and digits so they never start with '-' in CSV."""
+    import re
+    from app.db import generate_session_id
+
+    alnum_re = re.compile(r"^[A-Za-z0-9]+$")
+    ids = [generate_session_id() for _ in range(500)]
+    assert len(set(ids)) == 500
+    for sid in ids:
+        assert alnum_re.match(sid), f"Non-alphanumeric session ID: {sid}"
+        assert escape_csv_cell(sid) == sid
+
+    client = _make_client(tmp_path, lambda i, a: "{}")
+    for _ in range(20):
+        created_id = client.post("/sessions", json={"language": "english", "consent": True}).json()["session_id"]
+        assert alnum_re.match(created_id)
+        assert escape_csv_cell(created_id) == created_id
+
+
+def test_published_hindi_phq9_and_unvalidated_hinglish_opening_and_speech(tmp_path: Path):
+    """Hindi shows exact published opening line + item; Hinglish shows Romanized version labeled not validated; both speak both parts."""
+    from src.phq9 import HINDI_PHQ9_OPENING_LINE, HINGLISH_PHQ9_OPENING_LINE
+
+    client = _make_client(tmp_path, lambda i, a: "{}")
+
+    # Hindi session
+    hi = client.post("/sessions", json={"language": "hindi", "consent": True}).json()
+    q_hi = hi["question"]
+    assert q_hi["opening_line"] == HINDI_PHQ9_OPENING_LINE
+    assert q_hi["item_text"] == "कुछ करने में बहुत कम दिलचस्पी या मज़ा आना"
+    assert q_hi["is_validated"] is True
+    assert q_hi["speak_lang"] == "hi-IN"
+    assert HINDI_PHQ9_OPENING_LINE in q_hi["speak_text"]
+    assert "कुछ करने में बहुत कम दिलचस्पी या मज़ा आना" in q_hi["speak_text"]
+
+    # Hinglish session
+    hg = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()
+    q_hg = hg["question"]
+    assert q_hg["opening_line"] == HINGLISH_PHQ9_OPENING_LINE
+    assert q_hg["item_text"] == "Kuch karne mein bahut kam dilchaspi ya maza aana"
+    assert q_hg["is_validated"] is False
+    assert "not validated" in (q_hg["validation_note"] or "").lower()
+    assert q_hg["speak_lang"] == "hi-IN"
+    assert HINDI_PHQ9_OPENING_LINE in q_hg["speak_text"]
+    assert "कुछ करने में बहुत कम दिलचस्पी या मज़ा आना" in q_hg["speak_text"]
+
+
+def test_devanagari_written_english_safety_triggers_in_both_voice_and_text(
+    tmp_path: Path, reviewer_env: str
+):
+    """Whisper-style Devanagari English crisis phrases trigger safety in both /transcribe and /answers."""
+    class FakeDevEngSTT:
+        def transcribe_file(self, audio_path: str, language: str | None = None) -> str:
+            return "खुद को हर्ट करने का मन करता है"
+
+    app = create_app(
+        scorer=PHQ9ScorerService(ScriptedGenerator(lambda i, a: json.dumps({
+            "item": i, "score": 0, "language": "hindi", "needs_followup": False, "safety_flag": False
+        }))),
+        stt_service=FakeDevEngSTT(),
+        database_url=f"sqlite:///{tmp_path / 'dev_eng_safety.db'}",
+    )
+    client = TestClient(app)
+
+    # 1. Spoken (/transcribe)
+    s1 = client.post("/sessions", json={"language": "hinglish", "consent": True}).json()["session_id"]
+    r_voice = client.post(
+        "/transcribe",
+        files={"audio": ("clip.webm", b"bytes", "audio/webm")},
+        data={"session_id": s1, "question_number": "1"},
+    )
+    assert r_voice.status_code == 200
+    assert r_voice.json()["safety_stopped"] is True
+    assert client.get(f"/sessions/{s1}").json()["status"] == "stopped_for_safety"
+
+    # 2. Typed (/answers)
+    s2 = client.post("/sessions", json={"language": "hindi", "consent": True}).json()["session_id"]
+    r_text = client.post(
+        f"/sessions/{s2}/answers",
+        json={"text": "अपनी लाइफ एंड करना चाहता हूँ", "expected_question": 1, "request_id": "req-de-1"},
+    )
+    assert r_text.status_code == 200
+    assert r_text.json()["safety_stopped"] is True
+    assert client.get(f"/sessions/{s2}").json()["status"] == "stopped_for_safety"
+
 
 
 

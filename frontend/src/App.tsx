@@ -34,8 +34,8 @@ const STORAGE_LANGUAGE = "phq9_demo_language";
 
 const LANGUAGE_OPTIONS: { value: ScreeningLanguage; title: string; subtitle: string }[] = [
   { value: "english", title: "English", subtitle: "Questions in English" },
-  { value: "hindi", title: "हिंदी (Hindi)", subtitle: "देवनागरी में प्रश्न" },
-  { value: "hinglish", title: "Hinglish", subtitle: "Hindi in Roman script" },
+  { value: "hindi", title: "हिंदी (Hindi)", subtitle: "देवनागरी में प्रकाशित PHQ-9" },
+  { value: "hinglish", title: "Hinglish", subtitle: "Hindi in Roman script (not validated)" },
 ];
 
 function isValidLanguage(val: string | null): val is ScreeningLanguage {
@@ -843,8 +843,16 @@ export default function App() {
             </div>
 
             <div className="question-box">
+              {(question.is_validated === false || language === "hinglish") && (
+                <div className="not-validated-badge" role="note">
+                  {t.hinglishNotValidatedBadge}
+                </div>
+              )}
+              {question.opening_line && (
+                <p className="question-opening">{question.opening_line}</p>
+              )}
               <h1 id="question-heading" className="question-text">
-                {question.text}
+                {question.item_text || question.text}
               </h1>
               <div className="question-tools">
                 <button

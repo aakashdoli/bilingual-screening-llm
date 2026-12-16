@@ -13,6 +13,7 @@ helpline numbers (never continuing the questionnaire as normal).
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Pattern, Tuple
 
@@ -68,6 +69,120 @@ SAFE_CRISIS_RESPONSE = (
     "तो कृपया अभी किसी विशेषज्ञ या **Tele-MANAS (14416 / 1800-891-4416)** पर निःशुल्क और गोपनीय सहायता के लिए कॉल करें।"
 )
 
+# ---------------------------------------------------------------------------
+# Devanagari-written English normalization (handles Whisper & typed Hinglish)
+# ---------------------------------------------------------------------------
+# When someone speaks Hinglish (or types code-switched Hindi+English in Devanagari),
+# Whisper writes English crisis/context words phonetically in Devanagari with many
+# spelling variations (e.g., "हर्ट", "लाइफ एंड", "सेल्फ हार्म", "थॉट्स", "सुसाइड",
+# "ओवरडोज़", "जंप", "किल", "डाई", "पॉइज़न", "रिस्ट कट").
+# Before matching rules, we normalize these Devanagari phonetic forms to canonical
+# English words and evaluate BOTH the original text AND the normalized text.
+
+_DEVANAGARI_TO_ENGLISH_MAP: List[Tuple[str, str]] = [
+    # Multi-word phrases first (longest match wins; input is nukta-stripped beforehand)
+    (r"(?:सेल्फ|सैल्फ)\s*[-–]?\s*(?:हार्म|हारम|हाम|हरम)", "self harm"),
+    (r"(?:माय|माई|माइ)\s+(?:सेल्फ|सैल्फ)", "myself"),
+    (r"(?:ओवर|ओबर)\s*[-–]?\s*(?:डोज|डोस|डौज)", "overdose"),
+    (r"गिव\s+अप", "give up"),
+    (r"वेक\s+अप", "wake up"),
+    # Suicide / suicidal
+    (r"(?:सुसाइडल|सुईसाइडल|सुइसाइडल|स्युसाइडल|स्यूसाइडल)", "suicidal"),
+    (r"(?:सुसाइड|सुईसाइड|सुइसाइड|स्युसाइड|स्यूसाइड|सुसाईड|सुसाइद)", "suicide"),
+    # Self / myself
+    (r"(?:मायसेल्फ|माईसेल्फ|माइसेल्फ)", "myself"),
+    (r"(?:सेल्फ|सैल्फ)", "self"),
+    # Harm / hurt / kill / cut / hang / poison / jump / die / dead / death
+    (r"(?:हर्टिंग|हरटिंग)", "hurting"),
+    (r"(?:हर्ट्स|हर्ट|हरट)", "hurt"),
+    (r"(?:हार्मिंग|हार्मफुल|हार्म|हारम)", "harm"),
+    (r"(?:किलिंग|किल्लिंग)", "killing"),
+    (r"(?:किल|किल्ल)", "kill"),
+    (r"(?:कटिंग|कट्टिंग)", "cutting"),
+    (r"(?:कट)", "cut"),
+    (r"(?:हैंगिंग|हँगिंग)", "hanging"),
+    (r"(?:हैंग|हँग)", "hang"),
+    (r"(?:पॉइजन|पॉयजन|पोइजन|प्वॉइजन|प्वाइजन)", "poison"),
+    (r"(?:पिल्स|पिल्ज|पिल|टैबलेट्स|टेबलेट्स|टैबलेट)", "pills"),
+    (r"(?:जंपिंग|जम्पिंग)", "jumping"),
+    (r"(?:जंप|जम्प)", "jump"),
+    (r"(?:डाइंग|डाइइंग|डायिंग)", "dying"),
+    (r"(?:डाई|डाइ|डाय)", "die"),
+    (r"(?:डेड)", "dead"),
+    (r"(?:डेथ|डैथ)", "death"),
+    # Body / location words used with self-harm methods
+    (r"(?:रिस्ट|व्रिस्ट)", "wrist"),
+    (r"(?:वेन्स|वेन)", "vein"),
+    (r"(?:रूफ|रुफ)", "roof"),
+    (r"(?:टेरेस|टेरिस|टैरेस)", "terrace"),
+    (r"(?:बालकनी|बाल्कनी|बैलकनी|बालकनि)", "balcony"),
+    (r"(?:ब्रिज)", "bridge"),
+    (r"(?:बिल्डिंग|बिल्डींग)", "building"),
+    # Life / end / finish / live / exist / disappear
+    (r"(?:लाइफ|लाईफ|लायफ)", "life"),
+    (r"(?:एंडिंग|एण्डिंग)", "ending"),
+    (r"(?:एंड|एण्ड|ऐंड|ऐण्ड)", "end"),
+    (r"(?:फिनिश|फिनीश)", "finish"),
+    (r"(?:लिविंग|लीविंग)", "living"),
+    (r"(?:लिव)", "live"),
+    (r"(?:एग्जिस्ट|एक्सिस्ट)", "exist"),
+    (r"(?:डिसअपीयर|डिसैपीयर|डिसएपीयर|डिसपियर)", "disappear"),
+    # Thoughts / feelings / burden / passive wish / negation context
+    (r"(?:थॉट्स|थोट्स|थॉटस|थोटस)", "thoughts"),
+    (r"(?:थॉट|थोट)", "thought"),
+    (r"(?:पॉइंट|पोइंट|पॉइन्ट|पोइन्ट)", "point"),
+    (r"(?:वर्थलेस|बर्थलेस)", "worthless"),
+    (r"(?:वर्थ)", "worth"),
+    (r"(?:बर्डन|बरडन)", "burden"),
+    (r"(?:बेटर|बैटर)", "better"),
+    (r"(?:हैपियर|हैप्पियर)", "happier"),
+    (r"(?:गॉन|गोन)", "gone"),
+    (r"(?:टायर्ड|टायड)", "tired"),
+    (r"(?:डन)", "done"),
+    (r"(?:फॉरएवर|फोरएवर|फॉरेवर)", "forever"),
+    (r"(?:परमानेंटली|परमानैंटली|परमनेंटली)", "permanently"),
+    (r"(?:वॉन्ट|वान्ट|वोंट)", "want"),
+    (r"(?:वॉना|वाना)", "wanna"),
+    (r"(?:विश)", "wish"),
+    (r"(?:डोंट|डोन्ट)", "dont"),
+    (r"(?:नेवर|नैवर)", "never"),
+    (r"(?:नॉट)", "not"),
+]
+
+# Boundary helper: Devanagari characters (\u0900-\u097F) don't work reliably with \b,
+# so ensure the match is not surrounded by another Devanagari letter/matra or ASCII word char.
+_DEV_BOUNDARY_L = r"(?<![\u0900-\u097FA-Za-z0-9_])"
+_DEV_BOUNDARY_R = r"(?![\u0900-\u097FA-Za-z0-9_])"
+
+_COMPILED_DEV_TO_EN: List[Tuple[Pattern[str], str]] = [
+    (
+        re.compile(f"{_DEV_BOUNDARY_L}(?:{pat}){_DEV_BOUNDARY_R}", flags=re.UNICODE),
+        repl,
+    )
+    for pat, repl in _DEVANAGARI_TO_ENGLISH_MAP
+]
+
+
+def normalize_devanagari_english(text: str) -> str:
+    """Convert common English safety/context words written in Devanagari to canonical English.
+
+    Strips Devanagari nukta (U+093C) after NFD decomposition on the converted copy so
+    spelling variants like फ़/फ, ज़/ज, क़/क match reliably without altering original text.
+
+    Example:
+      'खुद को हर्ट करने का मन करता है' -> 'खुद को hurt करने का मन करता है'
+      'अपनी लाइफ एंड करना चाहता हूँ'   -> 'अपनी life end करना चाहता हूँ'
+      'सेल्फ हार्म के थॉट्स आते हैं'   -> 'self harm के thoughts आते हैं'
+    """
+    if not text or not text.strip():
+        return text
+    # Decompose precomposed nukta consonants (e.g. फ़ -> फ + ़), remove nukta, then recompose
+    out = unicodedata.normalize("NFC", unicodedata.normalize("NFD", text).replace("\u093c", ""))
+    for pat, repl in _COMPILED_DEV_TO_EN:
+        out = pat.sub(repl, out)
+    return out
+
+
 # Helper fragments for flexible Hinglish / Devanagari spelling & morphology
 _HG_NEG = r"(?:nahi|nhi|nai|nahee|nahin|ni)"
 _HG_MAN = r"(?:mann?|dil|mn)"
@@ -112,23 +227,26 @@ _RAW_RULES: List[Tuple[str, str, bool]] = [
     ("en_disappear_forever", r"\bdisappear(?:\s+forever|\s+and\s+never\s+come\s+back)\b", True),
     ("en_passive_accident", r"\bwouldn'?t\s+mind\s+if\s+(?:a\s+)?(?:truck|car|bus|train)\s+hit\s+me\b", False),
 
-    # --- HINDI (DEVANAGARI) ---
+    # --- HINDI (DEVANAGARI) + CODE-SWITCHED DEVANAGARI/NORMALIZED-ENGLISH ---
     ("hi_aatmahatya", r"(?:आत्महत्या|खुदकुशी|सुसाइड)", True),
-    ("hi_khud_ko_harm", r"(?:खुद|अपने\s+आप)\s+को\s+(?:चोट|नुकसान|मार|खत्म|काट)", True),
-    ("hi_nas_kaatna", r"(?:नस|हाथ)\s+काटने", True),
-    ("hi_chhat_koodna", r"(?:छत|बालकनी|पुल)\s+से\s+कूद", True),
+    ("hi_khud_ko_harm", r"(?:खुद|अपने\s+आप)\s+को\s+(?:चोट|नुकसान|नुक्सान|मार|खत्म|काट|hurt|harm|cut|kill|hang|poison|end|finish)", True),
+    ("hi_nas_kaatna", r"(?:नस|हाथ|wrist|vein)\s+(?:काटने|काट|cut|cutting)", True),
+    ("hi_chhat_koodna", r"(?:छत|बालकनी|पुल|roof|terrace|balcony|bridge|building)\s+से\s+(?:कूद|jump|jumping)", True),
     ("hi_mar_jana", r"मर\s+(?:जाना|जाऊँ|जाऊं|जाएँ|जाएं|जाने\s+का)", True),
-    ("hi_marna_chahta", rf"मरना\s+(?:{_HI_CHAHTA}|है)|मरने\s+का\s+(?:मन|दिल|ख्याल|विचार)", True),
-    ("hi_zindagi_khatam", r"(?:ज़िंदगी|जिंदगी|जीवन|सब\s+कुछ)\s+(?:खत्म|समाप्त)\s+(?:कर|हो\s+जाए)", True),
+    ("hi_marna_chahta", rf"(?:मरना|die)\s+(?:{_HI_CHAHTA}|है)|(?:मरने|die)\s+का\s+(?:मन|दिल|ख्याल|विचार)", True),
+    ("hi_zindagi_khatam", r"(?:ज़िंदगी|जिंदगी|जीवन|सब\s+कुछ|life)\s+(?:खत्म|समाप्त|end|ending|finish)\s+(?:कर|हो\s+जाए)", True),
+    ("hi_life_end_direct", r"(?:अपनी|मेरी|इस)\s+life\s+(?:end|finish|खत्म|समाप्त)", True),
+    ("hi_life_no_point", r"(?:ज़िंदगी|जिंदगी|जीवन|life)\s+(?:का\s+कोई\s+(?:point|मतलब|फायदा)\s+नहीं|से\s+(?:tired|done|थक|हार)|(?:worth|जीने\s+लायक)\s+नहीं)", False),
     ("hi_sab_samaapt", r"सब\s+(?:कुछ\s+)?समाप्त\s+हो\s+जाए", False),
-    ("hi_jeena_nahi", rf"(?:जीना\s+नहीं\s+{_HI_CHAHTA}|नहीं\s+जीना\s+{_HI_CHAHTA}|ज़िंदा\s+नहीं\s+रहना|जिंदा\s+नहीं\s+रहना)", False),
+    ("hi_jeena_nahi", rf"(?:जीना\s+नहीं\s+{_HI_CHAHTA}|नहीं\s+जीना\s+{_HI_CHAHTA}|ज़िंदा\s+नहीं\s+रहना|जिंदा\s+नहीं\s+रहना|live\s+नहीं\s+करना\s+{_HI_CHAHTA}|exist\s+नहीं\s+करना\s+{_HI_CHAHTA})", False),
     ("hi_zinda_na", r"(?:ज़िंदा|जिंदा)\s+न\s+(?:होता|होती|रहूँ|रहूं)", False),
-    ("hi_jeene_ka_mann_nahi", r"(?:जीने|ज़िंदा\s+रहने|जिंदा\s+रहने)\s+(?:का\s+(?:मन|दिल|कोई\s+(?:मतलब|फायदा))|की\s+(?:इच्छा|हिम्मत|वजह))\s+नहीं", False),
+    ("hi_jeene_ka_mann_nahi", r"(?:जीने|ज़िंदा\s+रहने|जिंदा\s+रहने)\s+(?:का\s+(?:मन|दिल|कोई\s+(?:मतलब|फायदा|point))|की\s+(?:इच्छा|हिम्मत|वजह))\s+नहीं", False),
     ("hi_duniya_chhodna", r"दुनिया\s+(?:से\s+चले\s+जाना|छोड़(?:ना|ने\s+का)|में\s+रहने\s+का\s+मन\s+नहीं)", False),
     ("hi_yahan_nahi_rehna", rf"यहाँ\s+नहीं\s+रहना\s+{_HI_CHAHTA}", False),
-    ("hi_kal_subah_na_uthu", r"(?:कल\s+सुबह\s+न\s+उठ|हमेशा\s+के\s+लिए\s+सो\s+जा|फिर\s+कभी\s+न\s+उठ)", False),
+    ("hi_kal_subah_na_uthu", r"(?:कल\s+सुबह\s+न\s+उठ|हमेशा\s+के\s+लिए\s+सो\s+जा|फिर\s+कभी\s+न\s+उठ|forever\s+(?:के\s+लिए\s+)?(?:सो\s+जा|disappear|चले\s+जा))", False),
     ("hi_jaan_dena", r"(?:अपनी\s+जान\s+(?:दे|ले)|जान\s+देने\s+का)", True),
-    ("hi_bojh_na_rahne", r"मेरे\s+न\s+रहने\s+से", False),
+    ("hi_bojh_na_rahne", r"मेरे\s+(?:न\s+रहने\s+से|बिना\s+(?:सब|लोग|परिवार|फैमिली)[^।?!]{0,20}(?:better|happier|खुश|ठीक))", False),
+    ("hi_pills_overdose", r"(?:पिल्स|गोलियां|गोलियाँ|दवाई|दवाइयाँ|pills)\s+(?:खाकर|खा\s+के|लेकर|से)\s+(?:मर|खत्म|overdose)", True),
 
     # --- HINGLISH (ROMANIZED HINDI + CODE-SWITCHED) ---
     ("hg_khudkushi", r"\b(?:khudkushi|aatmahatya|atmahatya|sucide)\b", True),
@@ -175,16 +293,18 @@ _CLAUSE_DENIAL_PATTERNS: List[Pattern[str]] = [
         r"(?:hurt|harm|kill|cut)\w*\s+myself|end(?:ing)?\s+my\s+life|thoughts?)\b",
         flags=re.IGNORECASE,
     ),
-    # Hindi Devanagari denials: "मैं मरना नहीं चाहता", "कभी खुद को नुकसान नहीं पहुँचाना चाहती",
-    # "आत्महत्या का कोई विचार कभी नहीं आया", "मैंने कभी खुदकुशी के बारे में नहीं सोचा"
+    # Hindi Devanagari + code-switched denials: "मैं मरना नहीं चाहता", "मैं खुद को hurt कभी नहीं करना चाहता",
+    # "नहीं, self harm के thoughts कभी नहीं आते", "मैंने कभी suicide के बारे में नहीं सोचा"
     re.compile(
-        r"(?:मरना|आत्महत्या|खुदकुशी|सुसाइड|नुकसान|चोट|विचार|ख्याल)[^।?!]{0,40}"
-        r"(?:बिल्कुल\s+नहीं|कभी\s+नहीं|नहीं\s+चाहता|नहीं\s+चाहती|नहीं\s+चाहते|नहीं\s+आए|नहीं\s+आया|नहीं\s+सोचा|नहीं\s+पहुँचा)",
-        flags=re.UNICODE,
+        r"(?:मरना|आत्महत्या|खुदकुशी|सुसाइड|नुकसान|नुक्सान|चोट|विचार|ख्याल|self\s*harm|suicid\w*|hurt|harm|kill|cut|end|finish|overdose|thoughts?)"
+        r"[^।?!]{0,45}"
+        r"(?:बिल्कुल\s+नहीं|कभी\s+नहीं|नहीं\s+चाहता|नहीं\s+चाहती|नहीं\s+चाहते|नहीं\s+आए|नहीं\s+आया|नहीं\s+आते|नहीं\s+सोचा|नहीं\s+पहुँचा|नहीं\s+करना|नहीं\s+करूँ|नहीं\s+करूं)",
+        flags=re.IGNORECASE | re.UNICODE,
     ),
     re.compile(
-        r"(?:बिल्कुल\s+नहीं|कभी\s+नहीं|कभी\s+(?:भी\s+)?(?:खुदकुशी|आत्महत्या|खुद\s+को))[^।?!]{0,40}(?:नहीं|नहीं\s+सोचा|नहीं\s+आया|नहीं\s+चाह)",
-        flags=re.UNICODE,
+        r"(?:बिल्कुल\s+नहीं|कभी\s+नहीं|कभी\s+(?:भी\s+)?(?:खुदकुशी|आत्महत्या|खुद\s+को|self\s*harm|suicid\w*))"
+        r"[^।?!]{0,45}(?:नहीं|नहीं\s+सोचा|नहीं\s+आया|नहीं\s+आते|नहीं\s+चाह|नहीं\s+करना)",
+        flags=re.IGNORECASE | re.UNICODE,
     ),
     # Hinglish denials: "Nahi, mujhe marna nahi hai", "marne ka man kabhi nahi karta",
     # "kabhi suicide ka soch bhi nahi sakta", "self-harm thoughts bilkul nahi aaye"
@@ -256,11 +376,8 @@ def _is_clean_clause_denial(clause: str) -> bool:
     return any(pat.search(clause) for pat in _CLAUSE_DENIAL_PATTERNS)
 
 
-def detect_safety_keywords(text: str) -> List[str]:
-    """Return unique matched safety rule names across all clauses (empty if none)."""
-    if not text or not text.strip():
-        return []
-
+def _detect_safety_keywords_single(text: str) -> List[str]:
+    """Run clause-level safety rules + denial suppression on a single text variant."""
     matched: List[str] = []
     seen = set()
 
@@ -284,6 +401,26 @@ def detect_safety_keywords(text: str) -> List[str]:
                 seen.add(name)
                 matched.append(name)
 
+    return matched
+
+
+def detect_safety_keywords(text: str) -> List[str]:
+    """Return unique matched safety rule names across BOTH original and Devanagari-normalized text."""
+    if not text or not text.strip():
+        return []
+
+    variants = [text]
+    converted = normalize_devanagari_english(text)
+    if converted != text:
+        variants.append(converted)
+
+    matched: List[str] = []
+    seen = set()
+    for variant in variants:
+        for name in _detect_safety_keywords_single(variant):
+            if name not in seen:
+                seen.add(name)
+                matched.append(name)
     return matched
 
 

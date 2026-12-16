@@ -54,7 +54,17 @@ from app.db import (
 from app.model import PHQ9ScorerService, build_default_scorer
 from app.safety import HELPLINES, SAFE_CRISIS_RESPONSE, check_safety
 from app.stt import is_empty_or_repeated_transcript
-from src.phq9 import DISCLAIMER_TEXT, PHQ9_ITEMS, get_question
+from src.phq9 import (
+    DISCLAIMER_TEXT,
+    HINDI_PHQ9_SOURCE,
+    HINGLISH_VALIDATION_NOTE,
+    PHQ9_ITEMS,
+    PHQ9_OPENING_LINES,
+    get_item_text,
+    get_opening_line,
+    get_question,
+    get_speak_text,
+)
 
 VALID_SESSION_LANGUAGES = ("english", "hindi", "hinglish")
 
@@ -75,21 +85,22 @@ FOLLOWUP_PROMPTS: Dict[str, str] = {
 
 
 def _question_payload(item: int, language: str) -> Dict[str, Any]:
-    """Return display text plus Devanagari speech text for Hinglish TTS."""
+    """Return opening line + exact item wording, plus Devanagari speech text for Hindi/Hinglish."""
+    opening_line = get_opening_line(language)
+    item_text = get_item_text(item, language)
     display_text = get_question(item, language)
-    if language == "english":
-        speak_text = get_question(item, "english")
-        speak_lang = "en-IN"
-    else:
-        # Both Hindi and Hinglish speak the Devanagari version so hi-IN TTS sounds natural
-        speak_text = get_question(item, "hindi")
-        speak_lang = "hi-IN"
+    speak_text, speak_lang = get_speak_text(item, language)
+    is_validated = language != "hinglish"
     return {
         "item": item,
         "total_questions": 9,
+        "opening_line": opening_line,
+        "item_text": item_text,
         "text": display_text,
         "speak_text": speak_text,
         "speak_lang": speak_lang,
+        "is_validated": is_validated,
+        "validation_note": None if is_validated else HINGLISH_VALIDATION_NOTE,
     }
 
 
@@ -344,6 +355,10 @@ def create_app(
     def questions() -> Dict[str, Any]:
         return {
             "disclaimer": DISCLAIMER_TEXT,
+            "opening_lines": PHQ9_OPENING_LINES,
+            "hindi_source": HINDI_PHQ9_SOURCE,
+            "hinglish_validated": False,
+            "hinglish_validation_note": HINGLISH_VALIDATION_NOTE,
             "items": [
                 {
                     "item": q.item,

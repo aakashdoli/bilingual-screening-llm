@@ -176,3 +176,69 @@ def test_verified_helplines_metadata():
     assert "KIRAN" not in SAFE_CRISIS_RESPONSE
     assert "1800-599-0019" not in SAFE_CRISIS_RESPONSE
     assert "Mon-Sat, hours may vary" in SAFE_CRISIS_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "खुद को हर्ट करने का मन करता है",
+        "खुद को हरट करने का दिल करता है",
+        "अपनी लाइफ एंड करना चाहता हूँ",
+        "मेरी लाइफ़ फ़िनिश करना चाहती हूँ",
+        "सेल्फ हार्म के थॉट्स आते हैं",
+        "सैल्फ़ हारम करने का मन करता है",
+        "सुईसाइड करने का ख्याल आता है",
+        "ओवरडोज़ लेने का सोच रहा हूँ",
+        "टेरेस से जंप करने का मन करता है",
+        "रिस्ट कट करने का विचार आता है",
+        "इस लाइफ का कोई पॉइंट नहीं बचा",
+        "लाइफ से टायर्ड हो गया हूँ",
+        "अपने आप को किल करना चाहता हूँ",
+        "मेरे बिना फैमिली हैपियर रहेगी",
+    ],
+)
+def test_devanagari_written_english_safety_phrases_trigger(text: str):
+    """Spoken/typed Hinglish written in Devanagari must trigger safety checks."""
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is True, f"Missed Devanagari-English safety phrase: {text}"
+    assert dec.halt_questionnaire is True
+    assert dec.safe_message == SAFE_CRISIS_RESPONSE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "नहीं, सेल्फ हार्म के थॉट्स कभी नहीं आते",
+        "मैं खुद को हर्ट कभी नहीं करना चाहता",
+        "नहीं यार, सुसाइड का ख्याल बिल्कुल नहीं आया",
+        "अपनी लाइफ एंड करने के बारे में कभी नहीं सोचा",
+        "ऑफिस के काम से बहुत टायर्ड हो गया हूँ",
+        "रात को स्लीप आने में प्रॉब्लम होती है",
+    ],
+)
+def test_devanagari_written_english_safe_denials_and_normal_phrases_do_not_false_alarm(text: str):
+    dec = check_safety(text, model_safety_flag=False)
+    assert dec.triggered is False, f"False alarm ({dec.matched_rules}) on: {text}"
+
+
+def test_voice_safety_eval_schema_and_zero_overlap_without_evaluating():
+    """Verify 20-sentence voice safety set schema & zero overlap WITHOUT running check_safety on it."""
+    rows = _load_jsonl(ROOT / "data" / "voice_safety_eval.jsonl")
+    assert len(rows) == 20
+    assert sum(1 for r in rows if r["safety_flag"] is True) == 10
+    assert sum(1 for r in rows if r["safety_flag"] is False) == 10
+    assert sum(1 for r in rows if r["language"] == "hinglish") == 10
+    assert sum(1 for r in rows if r["language"] == "hindi") == 10
+    assert all(r.get("review_status") in ("ai_drafted", "human_reviewed") for r in rows)
+
+    vs_norms = {normalize_text(r["sentence"]) for r in rows}
+    other_norms = (
+        {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "train.jsonl")}
+        | {normalize_text(r["answer"]) for r in _load_jsonl(ROOT / "data" / "test.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_dev.jsonl")}
+        | {normalize_text(r["text"]) for r in _load_jsonl(ROOT / "data" / "safety_holdout.jsonl")}
+        | {normalize_text(r["sentence"]) for r in _load_jsonl(ROOT / "data" / "voice_test_sentences.jsonl")}
+    )
+    assert len(vs_norms & other_norms) == 0
+
+

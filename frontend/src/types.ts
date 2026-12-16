@@ -12,9 +12,13 @@ export interface Helpline {
 export interface QuestionPayload {
   item: number;
   total_questions: number;
+  opening_line?: string | null;
+  item_text?: string | null;
   text: string;
   speak_text: string;
   speak_lang: string;
+  is_validated?: boolean;
+  validation_note?: string | null;
 }
 
 export interface SessionResponse {

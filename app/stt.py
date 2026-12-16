@@ -12,9 +12,7 @@ import re
 import shutil
 import subprocess
 import threading
-from typing import Optional, Tuple
-
-import numpy as np
+from typing import Any, Optional, Tuple
 
 _WORD_RE = re.compile(r"[^\W_]+", flags=re.UNICODE)
 _CHAR_REPEAT_RE = re.compile(r"(.)\1{7,}", flags=re.DOTALL)
@@ -95,8 +93,10 @@ def is_empty_or_repeated_transcript(text: str) -> bool:
     return False
 
 
-def decode_audio_with_ffmpeg(audio_path: str, sample_rate: int = 16000) -> np.ndarray:
+def decode_audio_with_ffmpeg(audio_path: str, sample_rate: int = 16000) -> Any:
     """Decode any browser audio format (Chrome webm/opus, Safari mp4/aac, wav, m4a) via ffmpeg."""
+    import numpy as np
+
     ffmpeg_bin = shutil.which("ffmpeg")
     if not ffmpeg_bin:
         raise RuntimeError(
@@ -220,9 +220,11 @@ class WhisperSTT:
         return str(result.get("text", "")).strip()
 
     def transcribe_numpy(
-        self, audio: Tuple[int, np.ndarray], language: Optional[str] = None
+        self, audio: Tuple[int, Any], language: Optional[str] = None
     ) -> str:
         """Transcribe a Gradio `(sample_rate, waveform)` tuple."""
+        import numpy as np
+
         self._ensure_loaded()
         assert self._pipe is not None
         sample_rate, data = audio

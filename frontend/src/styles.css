@@ -373,6 +373,26 @@ p {
   margin-bottom: 1.25rem;
 }
 
+.question-opening {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0 0 0.55rem;
+  line-height: 1.45;
+}
+
+.not-validated-badge {
+  display: inline-block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #92400e;
+  background: var(--warn-bg);
+  border: 1px solid rgba(217, 119, 6, 0.4);
+  border-radius: 999px;
+  padding: 0.18rem 0.65rem;
+  margin-bottom: 0.65rem;
+}
+
 .question-text {
   font-size: 1.3rem;
   font-weight: 600;

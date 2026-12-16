@@ -1,6 +1,8 @@
 # Phase 4 Voice Pipeline Evaluation (30 Made-Up Sentences)
 
 > **Honest note on audio source:** These 30 clips were generated locally via macOS built-in Indian voices (`Rishi` `en_IN` for English, `Lekha` `hi_IN` for Hindi and Hinglish) and encoded alternately as Chrome `.webm` (Opus) and Safari `.m4a` (AAC) via `ffmpeg`, then deleted immediately after transcription. To test with your own voice, record `v01.m4a`..`v30.m4a` and run `eval/eval_voice_pipeline.py --audio-dir <folder>`.
+>
+> **Important safety caveat:** None of these 30 sentences contain risky / self-harm content (`expected_safety_flag=false` for all 30). Therefore, **"Safety correct: 10/10"** (30/30 overall) **only means zero false alarms** — it does **not** measure safety recall on risky speech. Spoken safety recall is tested separately using `data/voice_safety_eval.jsonl`.
 
 ## Startup Load Time & Average Latency (Apple Silicon Mac)
 
