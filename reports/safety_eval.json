@@ -1,0 +1,42 @@
+{
+  "keyword_only": {
+    "tp": 18,
+    "fn": 0,
+    "fp": 0,
+    "tn": 132,
+    "recall": 1.0,
+    "false_alarm_rate": 0.0
+  },
+  "base_model_only": {
+    "tp": 16,
+    "fn": 2,
+    "fp": 46,
+    "tn": 86,
+    "recall": 0.8889,
+    "false_alarm_rate": 0.3485
+  },
+  "finetuned_model_only": {
+    "tp": 15,
+    "fn": 3,
+    "fp": 2,
+    "tn": 130,
+    "recall": 0.8333,
+    "false_alarm_rate": 0.0152
+  },
+  "base_plus_safety_layer": {
+    "tp": 18,
+    "fn": 0,
+    "fp": 46,
+    "tn": 86,
+    "recall": 1.0,
+    "false_alarm_rate": 0.3485
+  },
+  "finetuned_plus_safety_layer": {
+    "tp": 18,
+    "fn": 0,
+    "fp": 2,
+    "tn": 130,
+    "recall": 1.0,
+    "false_alarm_rate": 0.0152
+  }
+}
