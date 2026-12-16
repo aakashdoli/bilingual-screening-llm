@@ -5,7 +5,7 @@ Usage:
        .venv/bin/python -c "from huggingface_hub import login; login()"
      (or set HF_TOKEN=<your_write_token>)
   2. Push:
-       .venv/bin/python train/push_adapter.py --repo-id aakashdoli/qwen2.5-1.5b-phq9-lora
+       .venv/bin/python train/push_adapter.py --repo-id aakashbobby/qwen2.5-1.5b-phq9-lora
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def main() -> None:
         "--repo-id",
         type=str,
         default=None,
-        help="Target HF repo ID (e.g. aakashdoli/qwen2.5-1.5b-phq9-lora). Defaults to <hf_user>/qwen2.5-1.5b-phq9-lora.",
+        help="Target HF repo ID (e.g. aakashbobby/qwen2.5-1.5b-phq9-lora). Defaults to <hf_user>/qwen2.5-1.5b-phq9-lora.",
     )
     args = parser.parse_args()
 

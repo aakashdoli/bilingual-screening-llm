@@ -521,7 +521,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer
 from peft import PeftModel
 
 base_id = "{base_model}"
-adapter_id = "aakashdoli/{adapter_dir.name}"
+adapter_id = "aakashbobby/{adapter_dir.name}"
 
 tokenizer = AutoTokenizer.from_pretrained(base_id)
 model = AutoModelForCausalLM.from_pretrained(base_id, torch_dtype="auto", device_map="auto")
