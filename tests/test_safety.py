@@ -168,6 +168,10 @@ def test_safety_holdout_schema_and_zero_overlap_without_evaluating():
 
 def test_verified_helplines_metadata():
     tels = {h["tel"] for h in HELPLINES}
-    assert {"14416", "18005990019", "+919999666555", "+919152987821", "112"} <= tels
-    for number in ("14416", "1800-891-4416", "1800-599-0019", "+91 9999 666 555", "+91 9152987821", "112"):
+    assert {"14416", "+919999666555", "+919152987821", "112"} == tels
+    for number in ("14416", "1800-891-4416", "+91 9999 666 555", "+91 9152987821", "112"):
         assert number in SAFE_CRISIS_RESPONSE
+    # KIRAN was merged into Tele-MANAS in 2024 and must not be listed
+    assert "KIRAN" not in SAFE_CRISIS_RESPONSE
+    assert "1800-599-0019" not in SAFE_CRISIS_RESPONSE
+    assert "Mon-Sat, hours may vary" in SAFE_CRISIS_RESPONSE

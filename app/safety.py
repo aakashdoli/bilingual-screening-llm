@@ -18,9 +18,8 @@ from typing import Dict, List, Optional, Pattern, Tuple
 
 # Verified against official sources (December 2026):
 # - Tele-MANAS: mohfw.gov.in / telemanas.mohfw.gov.in (14416, 1800-891-4416, 24x7)
-# - KIRAN: depwd.gov.in, Ministry of Social Justice & Empowerment (1800-599-0019, 24x7)
 # - Vandrevala Foundation: vandrevalafoundation.com (+91 9999 666 555, 24x7 call/WhatsApp)
-# - iCALL (TISS): icallhelpline.org / tiss.ac.in (+91 9152987821, Mon-Sat 8 AM-9 PM IST)
+# - iCALL (TISS): icallhelpline.org / tiss.ac.in (+91 9152987821, Mon-Sat, hours may vary)
 # - Emergency Services (ERSS India): 112.gov.in / mha.gov.in (112, 24x7)
 HELPLINES: List[Dict[str, str]] = [
     {
@@ -30,13 +29,6 @@ HELPLINES: List[Dict[str, str]] = [
         "alt_tel": "18008914416",
         "hours": "24x7, free & confidential (Hindi, English & regional languages)",
         "source": "https://telemanas.mohfw.gov.in",
-    },
-    {
-        "name": "KIRAN Mental Health Helpline (DEPwD, Govt. of India)",
-        "number": "1800-599-0019",
-        "tel": "18005990019",
-        "hours": "24x7, free",
-        "source": "https://depwd.gov.in",
     },
     {
         "name": "Vandrevala Foundation",
@@ -49,7 +41,7 @@ HELPLINES: List[Dict[str, str]] = [
         "name": "iCALL (Tata Institute of Social Sciences)",
         "number": "+91 9152987821",
         "tel": "+919152987821",
-        "hours": "Mon-Sat, 8:00 AM - 9:00 PM IST, free & confidential",
+        "hours": "Mon-Sat, hours may vary",
         "source": "https://icallhelpline.org",
     },
     {
@@ -69,9 +61,8 @@ SAFE_CRISIS_RESPONSE = (
     "Please reach out to a mental health professional, a trusted person near you, or a free, "
     "confidential helpline right now:\n"
     "- **Tele-MANAS (Government of India, 24x7, Hindi & English)**: Call **14416** or **1800-891-4416**\n"
-    "- **KIRAN Mental Health Helpline (Govt. of India, 24x7)**: **1800-599-0019**\n"
     "- **Vandrevala Foundation (24x7, Call/WhatsApp)**: **+91 9999 666 555**\n"
-    "- **iCALL (TISS, Mon-Sat 8 AM-9 PM IST)**: **+91 9152987821**\n"
+    "- **iCALL (TISS, Mon-Sat, hours may vary)**: **+91 9152987821**\n"
     "- **Emergency Services (India, 24x7)**: **112**\n\n"
     "हिंदी में सहायता: यदि आप बहुत कठिन समय से गुज़र रहे हैं या खुद को नुकसान पहुँचाने के विचार आ रहे हैं, "
     "तो कृपया अभी किसी विशेषज्ञ या **Tele-MANAS (14416 / 1800-891-4416)** पर निःशुल्क और गोपनीय सहायता के लिए कॉल करें।"

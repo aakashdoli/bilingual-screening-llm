@@ -66,7 +66,7 @@ Evaluated identically with `eval/evaluate.py` (greedy decoding, shared prompt) o
 
 ## Safety Layer (`app/safety.py`)
 
-Because an LLM alone must never be trusted as the sole crisis gate—and fine-tuning reduced false alarms (`34.8% → 1.5%`) at the cost of missing 3 non-item-9 Hinglish self-harm cases—`app/safety.py` runs a hybrid **model `safety_flag` OR multilingual keyword/pattern check** (English, Hindi Devanagari, Hinglish). When either triggers, the bot **immediately halts the questionnaire** and responds with a fixed supportive message listing **Tele-MANAS (`14416` / `1-800-891-4416`)**, KIRAN (`1800-599-0019`), Vandrevala Foundation, iCall, and emergency `112`.
+Because an LLM alone must never be trusted as the sole crisis gate—and fine-tuning reduced false alarms (`34.8% → 1.5%`) at the cost of missing 3 non-item-9 Hinglish self-harm cases—`app/safety.py` runs a hybrid **model `safety_flag` OR multilingual keyword/pattern check OR Question 9 score ≥ 1** (English, Hindi Devanagari, Hinglish). When any triggers, the bot **immediately halts the questionnaire** and responds with a fixed supportive message listing **Tele-MANAS (`14416` / `1800-891-4416`)**, Vandrevala Foundation (`+91 9999 666 555`), iCALL (`+91 9152987821`, Mon-Sat, hours may vary), and emergency `112`.
 
 | Safety Configuration (150-example test set) | Safety Recall (18 cases) | False-Alarm Rate (132 non-safety) |
 |---|---:|---:|
